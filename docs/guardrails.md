@@ -37,18 +37,25 @@ python tools/sandbox_vm.py check-host             # is Windows Sandbox installed
   counts-only file types come back.
 
 ## Windows Sandbox: what is proven where
-- Proven on this laptop: the configuration, the private copy, the result filter and the in-VM script's logic (unit tests).
-- Proven only **inside** the VM, by `python tools/sandbox_vm.py check-results`: no TCP, no DNS, read-only mounts really read-only,
-  host folders and other drives invisible, no data files anywhere in user profiles, unit tests and the full scripted demo pass.
-  This needs the Windows Sandbox feature (see `docs/windows-sandbox.md`).
+- Proven on the laptop: the configuration, the private copy, the result filter and the in-VM script's logic (unit tests).
+- **Proven inside the VM on 2026-11-06** (IT enabled the feature), by `python tools/sandbox_vm.py check-results`:
+  - verify mode, RESULT PASS: no TCP, no DNS, read-only mounts really read-only, host folders and other drives invisible, no data
+    files in user profiles, all 126 unit tests and the scripted demo pass inside the VM;
+  - cycle mode, RESULT PASS: Eric ran on a read-only inbox with one approved synthetic file: SUCCESS, one inbox file read, 0 blocked
+    actions, job limits on, only counts-only files came back.
+- The first VM run found a real hook bug (backslash paths); fixed in PR 11 and covered by a test. Re-run verify mode after any
+  change to the guards, the hook or the sandbox tooling. Setup: `docs/windows-sandbox.md`.
+- Not covered: the Claude agent itself running inside the VM (the agent hook runs on the host), and any machine other than this laptop.
 
-## What can be done without Windows Sandbox or administrator rights
-In place now: layers 1 to 6 plus 3b (the Windows job object and the access report). Together they give an operating-system refusal of
-new processes and a per-run list of every data file opened.
-Not possible without admin: blocking the network at the OS level (needs a firewall rule), a separate Windows user, Windows Sandbox,
-WSL or containers. Possible later without admin but more work: launching Eric in a Windows AppContainer (no network, no file access
-except granted folders), which needs its own ACL set-up and testing and may be blocked by company policy.
-Until one of those is in place, say it plainly: the file and network limits are enforced by Python code, the process limit by Windows.
+## Without Windows Sandbox (a machine where it is not enabled)
+Layers 1 to 6 plus 3b (the Windows job object and the access report) still apply: an operating-system refusal of new processes and a
+per-run list of every data file opened. Without the VM the file and network limits are enforced by Python code, the process limit by
+Windows; say so plainly. An AppContainer launcher is a possible no-admin alternative (needs ACL set-up and testing; policy may block it).
+
+## Failure handling
+One transaction per file; a database error rolls PROD back and removes that file's rows from STG, so a retry never double-stages.
+A run killed between files leaves whole files only. A lock file (`sandbox/eric.lock`) stops two cycles at once: the second prints
+`LOCKED` and exits 4; a lock over 2 hours old counts as left by a crash. Proven in `tests/test_reliability.py` (see `docs/evidence-pack.md`).
 
 ## The approved fake data
 `tests/fixtures/fake_patient_records_40.txt` (the original 40-patient file, approved) plus two generated files in `synthetic_data/`
@@ -59,7 +66,7 @@ A file dropped into the inbox must be named `PATIENT_MEASURE_<name>.txt` and be 
 ## Honest limits
 - Layer 3 protects the Python process from itself (bugs, bad inputs, surprises). It is **not** an operating-system sandbox:
   code that runs outside `python -m etl.eric`, or a person with a shell, is not constrained by it. A few things an audit hook cannot see:
-  SQL `ATTACH DATABASE` on an open sandbox connection, and anything a native extension already loaded does. Windows Sandbox (layer 7) covers these.
+  SQL `ATTACH DATABASE` on an open sandbox connection, and anything a native extension already loaded does. Windows Sandbox (layer 7, proven 2026-11-06) covers these.
 - Layer 2 recognises *synthetic-looking* data, not *real* data. It cannot prove a file is fake; it proves the file carries
   the synthetic markers. A real file edited to add the markers would pass. People must still never put real data on the laptop.
 - Layer 4 cannot clean a file name that is short and plain but still readable as a sentence; the length limit is the control.

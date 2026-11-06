@@ -2,6 +2,12 @@
 
 Newest first. Append-only: to reverse a decision, add a new entry and mark the old one superseded.
 
+## 2026-11-06: Windows Sandbox enabled by IT and verified
+- IT enabled the feature. Verify mode PASS (no network, read-only mounts, host invisible, 126 tests and demo in the VM) and cycle
+  mode PASS (SUCCESS, one inbox file read, 0 blocked, counts-only files back). The VM run found a real hook bug (backslash paths),
+  fixed in PR 11. This supersedes the "no admin" entry below: an OS-level boundary now exists for runs launched through
+  `tools/sandbox_vm.py`. The agent hook itself still runs on the host.
+
 ## 2026-11-06: Hardening before any approval; Windows Sandbox chosen as the OS boundary
 - **Everything runs and is proven locally before any approval request.** Prod approval is the last step.
 - **Windows Sandbox is the OS-level boundary** (chosen by Amaan over a separate Windows user). It needs a one-time administrator
