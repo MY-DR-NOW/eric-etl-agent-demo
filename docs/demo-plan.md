@@ -18,17 +18,17 @@ bad days, alerts people, and never touches patient data. Synthetic data only. De
 | Day | Who | Work | Status |
 |---|---|---|---|
 | Thu 11-05 | Claude | Backup; failure scenarios (bad header, bad extract, stale, duplicate); reset tool; Eric Console page; scripted six-morning story; 10 new tests (32 total, all pass); this plan | **Done** |
-| Fri 11-06 | Amaan | Rehearse the script once; run the live-agent step in Claude Code and note anything that reads badly. Name Owner and Business owner (README). Decide audience and time. | Open |
-| Thu-Fri | Claude | Guardrails (allowlist, approved fingerprints, synthetic gate, runtime confinement, strict agent mode); fake-data generator (40, 600 and 3,000-row files); `tools/preflight.py` pre-demo checklist; PR body; 56 tests pass | **Done** |
-| Fri 11-06 | Claude | Fix whatever rehearsal turns up. | Open (waits on your rehearsal) |
-| Mon 11-09 | Amaan | Create the private repo in the MY-DR-NOW org, push this folder, set the ruleset and environments (standard, Appendix C). Confirm with Security/Compliance that a synthetic demo may be shown. | Open |
+| Fri 11-06 | Amaan | Rehearse the script once; run the live-agent step in Claude Code and note anything that reads badly. Decide audience and time. Owners: none assigned for the local demo (decision recorded 2026-11-06). | **Live step done 11-06** (clean, changes, failure, blocked inbox read); strict-hook probe still to do |
+| Thu-Fri | Claude | Guardrails (allowlist, approved fingerprints, synthetic gate, runtime confinement, strict agent mode); fake-data generator (40, 600 and 3,000-row files); `tools/preflight.py` pre-demo checklist; PR body; tests pass (see the PR for the current count) | **Done** |
+| Fri 11-06 | Claude | Fix whatever rehearsal turns up. Hardening: red-team and injection tests, fail-closed hook, runtime-guard gaps closed, approved-list verification, Windows Sandbox tooling. | **Done** (Windows Sandbox needs the one-time admin setup) |
+| Mon 11-09 | Amaan | Private repo, ruleset and environments exist (MY-DR-NOW/eric-etl-agent-demo). Compliance sign-off not needed for a local synthetic demo (decision recorded). Enable Windows Sandbox (admin, one time) and run `sandbox_vm.py` verify mode. | Repo done; Windows Sandbox open |
 | Mon 11-09 | Claude | Final `python tools/preflight.py`; clean sandbox for demo (`python tools/reset_sandbox.py --yes`). | Open |
 | Tue 11-10 | Both | Morning dress rehearsal on the demo machine, then demo. | Open |
 | Sat-Sun | | Buffer. Nothing planned. | |
 
 ## What Claude did on its own vs what needs a person
 **Done without a person:** all code, tests, the console, the runbook, rehearsal in a throwaway sandbox (your real `sandbox/` was not touched; a full backup is saved).
-**Needs a person:** naming the owners (the standard says never guess); creating the GitHub repo and ruleset (org permissions); any Teams or email delivery (a webhook or SMTP credential must go from Key Vault straight to the destination, never through chat); Compliance OK; running the live Claude agent step on your machine; choosing the audience.
+**Needs a person:** enabling Windows Sandbox (administrator, one time); merging pull requests; any Teams or email delivery (a webhook or SMTP credential must go from Key Vault straight to the destination, never through chat); running the live Claude agent steps on your machine; choosing the audience.
 **Deliberately not in this demo:** real data, DEV/PROD connections, the production ETL. Those are the post-demo roadmap (shadow mode first).
 
 ## Commands
@@ -40,7 +40,7 @@ python tools/sandbox_drop.py --scenario bad_extract   # extra scenario by hand, 
 python tools/build_console.py --open     # rebuild the console after any run
 python -m unittest discover -s tests -t .
 ```
-Scenarios: `normal`, `changes`, `bad_header`, `bad_extract`, `stale`, `duplicate`.
+Scenarios: `normal`, `changes`, `bad_header`, `bad_extract`, `stale`, `duplicate`, `not_synthetic`, `stray_file`, `tampered`.
 
 ## If something goes wrong on the day
 - Demo state looks odd: `python tools/reset_sandbox.py --yes` and re-run `live_demo.py`.

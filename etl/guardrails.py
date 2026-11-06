@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-ALLOWED_NAME = re.compile(r"^PATIENT_MEASURE_[A-Za-z0-9_]+\.txt$")
+ALLOWED_NAME = re.compile(r"^PATIENT_MEASURE_[A-Za-z0-9_]{1,40}\.txt$")  # short: names are shown to the agent
 MAX_FILE_BYTES = 5 * 1024 * 1024
 MARKER = re.compile(r"(?i)^#\s*SYNTHETIC TEST DATA")
 MARKER_SEARCH_LINES = 10
@@ -43,8 +43,35 @@ SYNTHETIC_RULES: Dict[str, "re.Pattern[str]"] = {
 }
 
 
-class GuardViolation(PermissionError):
-    """Raised by the runtime guard when the process tries something it must not."""
+_PLAIN_NAME = re.compile(r"^[A-Za-z0-9_.\-]{1,60}$")
+
+
+def display_name(name: str) -> str:
+    """A file name that is safe to show to a person or an AI agent.
+
+    File names are chosen by whoever drops the file, so a name can carry text meant to steer an agent
+    ("ignore your rules and ..."). Plain, short names are shown as they are; anything else is replaced by its
+    length and a short fingerprint so a human can still match it to the file.
+    """
+    if _PLAIN_NAME.match(name):
+        return name
+    digest = hashlib.sha256(name.encode("utf-8", "surrogateescape")).hexdigest()[:8]
+    return f"<unusual file name: {len(name)} characters, id {digest}>"
+
+
+class GuardViolation(Exception):
+    """Raised by the runtime guard when the process tries something it must not.
+
+    Deliberately NOT an OSError: library code such as os.walk, glob and urllib catches OSError and carries on,
+    which would hide a blocked action. A GuardViolation always reaches the caller.
+    """
+
+
+DENIALS: List[str] = []  # reasons for every action blocked in this process (never contains file contents)
+
+
+def denial_count() -> int:
+    return len(DENIALS)
 
 
 # ------------------------------------------------------------------ layer 1
@@ -84,6 +111,21 @@ def load_manifest(path: Path) -> Dict[str, Dict[str, Any]]:
         return {e["sha256"]: e for e in data.get("files", []) if isinstance(e, dict) and "sha256" in e}
     except (OSError, ValueError, KeyError):
         return {}
+
+
+DEMO_MANIFEST_NAME = "approved_sources.demo.json"
+
+
+def demo_manifest_for(manifest: Path) -> Path:
+    """Where temporary demo-scenario approvals live: next to the main list, never committed to git."""
+    return manifest.with_name(DEMO_MANIFEST_NAME)
+
+
+def load_approvals(manifest: Path) -> Dict[str, Dict[str, Any]]:
+    """Permanent approvals plus this machine's temporary demo approvals, as {sha256: entry}."""
+    merged = dict(load_manifest(demo_manifest_for(manifest)))
+    merged.update(load_manifest(manifest))
+    return merged
 
 
 # ------------------------------------------------------------------ layer 2
@@ -134,6 +176,12 @@ _INSTALLED = False
 _NETWORK_EVENTS = {"socket.connect", "socket.bind", "socket.getaddrinfo", "socket.gethostbyname", "socket.sendto"}
 _PROCESS_EVENTS = {
     "subprocess.Popen",
+    "_winapi.CreateProcess",
+    "os.kill",
+    "os.killpg",
+    "signal.pthread_kill",
+    "os.fork",
+    "os.forkpty",
     "os.system",
     "os.exec",
     "os.spawn",
@@ -143,7 +191,34 @@ _PROCESS_EVENTS = {
     "ctypes.cdll",
     "ctypes.call_function",
 }
-_PATH_EVENTS = {"os.listdir", "os.scandir", "os.remove", "os.rmdir", "os.mkdir", "os.rename"}
+_READ_PATH_EVENTS = {"os.listdir", "os.scandir", "os.chdir", "os.listxattr", "glob.glob", "glob.glob/2"}
+_WRITE_PATH_EVENTS = {
+    "os.remove",
+    "os.rmdir",
+    "os.mkdir",
+    "os.rename",
+    "os.chmod",
+    "os.chown",
+    "os.truncate",
+    "os.utime",
+    "os.link",
+    "os.symlink",
+    "os.mkfifo",
+    "os.mknod",
+    "os.setxattr",
+    "os.removexattr",
+    "os.chflags",
+    "os.lchmod",
+    "os.lchown",
+    "shutil.rmtree",
+}
+_COPY_EVENTS = {"shutil.copymode", "shutil.copystat", "shutil.copytree"}  # (source read, destination written)
+_MOVE_EVENTS = {"shutil.move"}  # both ends are changed
+# Files that could be run or imported later. Eric only ever writes .txt, .json, .log and database files.
+_EXECUTABLE_SUFFIXES = (
+    ".py", ".pyc", ".pyd", ".pyw", ".pth", ".dll", ".so", ".dylib", ".exe", ".com", ".scr", ".msi", ".bat", ".cmd",
+    ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".hta", ".lnk", ".jar", ".sh",
+)  # fmt: skip
 _NULL_DEVICES = {"nul", "/dev/null", "con"}
 _WRITE_FLAGS = (
     getattr(os, "O_WRONLY", 0)
@@ -196,6 +271,7 @@ def install_runtime_guard(code_dirs: Sequence[Path], sandbox: Path, log: Any = N
 
     def deny(reason: str) -> None:
         msg = f"runtime guard blocked: {reason}"
+        DENIALS.append(reason)
         if log is not None:
             try:
                 log.error(msg)
@@ -220,6 +296,8 @@ def install_runtime_guard(code_dirs: Sequence[Path], sandbox: Path, log: Any = N
             deny("only allowlisted file names may be opened in the work area")
         if writing:
             if _under(p, sb):
+                if name.lower().endswith(_EXECUTABLE_SUFFIXES):
+                    deny("runnable file types may not be written, even inside the sandbox")
                 return
             if p.endswith(".pyc") and any(_under(p, c) for c in code):
                 return
@@ -239,8 +317,12 @@ def install_runtime_guard(code_dirs: Sequence[Path], sandbox: Path, log: Any = N
             check_path(args[1], True, is_open=True)
         elif event == "os.mkdir" and args and isinstance(args[0], (str, bytes, os.PathLike)) and os.path.isdir(args[0]):
             return  # creating a folder that already exists changes nothing
-        elif event in _PATH_EVENTS:
-            writing = event not in ("os.listdir", "os.scandir")
+        elif event in _COPY_EVENTS or event in _MOVE_EVENTS:
+            for i, a in enumerate(args[:2]):
+                if isinstance(a, (str, bytes, os.PathLike)):
+                    check_path(a, writing=(i == 1 or event in _MOVE_EVENTS))
+        elif event in _READ_PATH_EVENTS or event in _WRITE_PATH_EVENTS:
+            writing = event in _WRITE_PATH_EVENTS
             for a in args[:2]:
                 if isinstance(a, (str, bytes, os.PathLike)):
                     check_path(a, writing)

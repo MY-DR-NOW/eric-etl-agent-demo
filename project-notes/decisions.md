@@ -2,6 +2,20 @@
 
 Newest first. Append-only: to reverse a decision, add a new entry and mark the old one superseded.
 
+## 2026-11-06: Hardening before any approval; Windows Sandbox chosen as the OS boundary
+- **Everything runs and is proven locally before any approval request.** Prod approval is the last step.
+- **Windows Sandbox is the OS-level boundary** (chosen by Amaan over a separate Windows user). It needs a one-time administrator
+  step on the laptop; until then only the in-process guard and the agent hook protect the machine.
+- **The Eric agent runs the strict allow-list hook** through its own definition, not only through the headless `.bat`. The
+  normal-mode deny-list has known gaps (wildcards, short names); strict closes them.
+- **The agent hook fails closed.** Unreadable input, a crash or an unresolvable path blocks the call (exit 2); exit 1 would only warn.
+- **`GuardViolation` is not an `OSError`.** `os.walk`, `glob` and `urllib` catch `OSError` and carry on, which hid blocked actions.
+- **File names are untrusted text.** Names are limited to 40 plain characters and any other name is shown as length plus fingerprint,
+  so a file name cannot carry instructions to the agent.
+- **Temporary demo approvals moved to a git-ignored `approved_sources.demo.json`.** The committed list changes only by pull
+  request, and CI runs `tools/verify_manifest.py` against it.
+- **Red-team and injection tests are part of the suite** and must stay green; the first run of them found real gaps, now fixed.
+
 ## 2026-11-06: Repository created; prod approval gate is manual-dispatch only
 - **Private repo `MY-DR-NOW/eric-etl-agent-demo`** with a `main` ruleset (PR required, five named CI checks required,
   branch up to date, no force-push or deletion, no bypass actors). Work lands through pull requests; agents stop at the PR.

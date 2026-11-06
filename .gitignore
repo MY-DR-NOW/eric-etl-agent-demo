@@ -22,3 +22,4 @@ venv/
 .mypy_cache/
 .ruff_cache/
 dist/
+approved_sources.demo.json

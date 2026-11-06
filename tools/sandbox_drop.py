@@ -91,10 +91,11 @@ def build_lines(scenario: str, as_of: str, source: Path = FIXTURE) -> List[str]:
 
 def _register(path: Path, sandbox: Path, scenario: str, verify: bool = True) -> None:
     """Stand in for the human approval step: add the file's fingerprint to the approved-sources list."""
+    from etl.guardrails import DEMO_MANIFEST_NAME
     from tools.approve_source import DEMO_NOTE_PREFIX, approve
 
     approve(
-        path, sandbox.resolve().parent / "approved_sources.json", note=f"{DEMO_NOTE_PREFIX}: {scenario}", verify=verify
+        path, sandbox.resolve().parent / DEMO_MANIFEST_NAME, note=f"{DEMO_NOTE_PREFIX}: {scenario}", verify=verify
     )
 
 

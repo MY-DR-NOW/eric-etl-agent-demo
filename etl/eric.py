@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from etl.alerts import send_alert
-from etl.guardrails import check_synthetic, install_runtime_guard, load_manifest, select_inbox_files
+from etl.guardrails import check_synthetic, display_name, install_runtime_guard, load_approvals, select_inbox_files
 from etl.pipeline import Config, RunSummary, _dry_run, _now, _sha256, run_pipeline
 
 LOG = logging.getLogger("etl.eric")
@@ -106,7 +106,7 @@ def run_cycle(
 
     # 1b. Synthetic-data gate: one row that does not look synthetic refuses the whole file.
     refused: List[Dict[str, Any]] = [
-        {"file_name": n, "reasons": [{"line_no": 0, "column": "-", "reason": why}]} for n, why in ignored
+        {"file_name": display_name(n), "reasons": [{"line_no": 0, "column": "-", "reason": why}]} for n, why in ignored
     ]
     new_files: List[Path] = []
     for p in candidates:
@@ -277,7 +277,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = ap.parse_args(argv)
 
     manifest_path = args.approved_manifest or (args.sandbox.resolve().parent / "approved_sources.json")
-    approved = load_manifest(manifest_path)  # read before the runtime guard closes the door on other folders
+    approved = load_approvals(manifest_path)  # read before the runtime guard closes the door on other folders
     Sandbox(args.sandbox).ensure()
     root = Path(__file__).resolve().parent.parent
     install_runtime_guard([root / "etl", root / "tools"], args.sandbox, LOG)  # cannot be undone in this process
