@@ -57,7 +57,7 @@ def _strings(value: Any) -> List[str]:
 
 
 def _inside_allowed(raw: str) -> bool:
-    if not raw or ".." in re.split(r"[\/]+", raw):
+    if not raw or ".." in re.split(r"[\\/]+", raw):
         return False
     try:
         p = Path(raw)
@@ -76,7 +76,7 @@ def check_strict(payload: Dict[str, Any]) -> str:
         return ""
     if tool not in STRICT_TOOLS:
         return f"a tool ({tool}) that the Eric agent may not use"
-    if any(".." in re.split(r"[\/]+", t) for t in _strings(tool_input)):
+    if any(".." in re.split(r"[\\/]+", t) for t in _strings(tool_input)):
         return "a path that climbs out of its folder (..)"
     if tool in ("Bash", "PowerShell"):
         if str(tool_input.get("command", "")).strip() in ALLOWED_COMMANDS:
@@ -90,7 +90,7 @@ def check_strict(payload: Dict[str, Any]) -> str:
     return "a location other than sandbox/runs, sandbox/alerts/outbox or sandbox/logs"
 
 
-PROTECTED_FOR_EDITS = re.compile(r"(?i)(^|[\/])approved_sources(\.demo)?\.json$")
+PROTECTED_FOR_EDITS = re.compile(r"(?i)(^|[\\/])approved_sources(\.demo)?\.json$")
 
 
 def check(payload: Dict[str, Any], strict: bool = False) -> str:

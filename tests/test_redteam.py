@@ -319,6 +319,11 @@ class PhiGuardNormalModeTest(unittest.TestCase):
                 payload = {"tool_name": tool, "tool_input": {"file_path": path}}
                 self.assertTrue(phi_guard.check(payload), (tool, path))
 
+    def test_windows_style_paths_to_the_approved_list_are_blocked_on_any_system(self) -> None:
+        for path in ("C:\\work\\project\\approved_sources.json", "x\\approved_sources.demo.json"):
+            payload = {"tool_name": "Write", "tool_input": {"file_path": path}}
+            self.assertTrue(phi_guard.check(payload), path)
+
     def test_a_written_reply_may_mention_restricted_words(self) -> None:
         reply = {
             "tool_name": "SubagentHandback",

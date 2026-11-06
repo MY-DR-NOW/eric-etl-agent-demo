@@ -137,6 +137,12 @@ def run_verify(project: Path, results: Path, work: Path, config: Dict[str, Any])
         "isolation_ok": all(p["ok"] for p in probes),
         "tests_ok": tests.returncode == 0,
         "tests_tail": _last_lines(tests.stdout + tests.stderr),
+        # names only (unittest prints "FAIL: test_x (module.Class)"), never output that could hold data
+        "tests_failed": [
+            ln.strip()[:200]
+            for ln in (tests.stdout + tests.stderr).splitlines()
+            if ln.startswith(("FAIL: ", "ERROR: ", "AssertionError"))
+        ],
         "demo_ok": demo.returncode == 0,
         "demo_tail": _last_lines(demo.stdout + demo.stderr),
     }
