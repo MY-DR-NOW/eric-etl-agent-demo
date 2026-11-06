@@ -1,7 +1,7 @@
 """Deliver Eric's outbox alerts.
 
     python tools/deliver_alerts.py --spool PATH     # copy alerts to a folder (local stand-in for email / Teams)
-    python tools/deliver_alerts.py                  # real sender: refuses until a credential is wired in (exit 2)
+    python tools/deliver_alerts.py                  # real sender: refuses until a credential is wired in (exit 1)
 """
 
 from __future__ import annotations
@@ -25,7 +25,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--spool", type=Path, default=None)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-    sender: Sender = SpoolSender(args.spool) if args.spool else NotConfigured()
+    sender: Sender
+    if args.spool:
+        sender = SpoolSender(args.spool)
+    else:
+        sender = NotConfigured()
     result = deliver_outbox(args.sandbox, sender)
     print(json.dumps({k: len(v) for k, v in result.items()}))
     return 1 if (result["failed"] or result["blocked"]) else 0
