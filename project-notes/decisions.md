@@ -2,6 +2,14 @@
 
 Newest first. Append-only: to reverse a decision, add a new entry and mark the old one superseded.
 
+## 2026-11-06: Repository created; prod approval gate is manual-dispatch only
+- **Private repo `MY-DR-NOW/eric-etl-agent-demo`** with a `main` ruleset (PR required, five named CI checks required,
+  branch up to date, no force-push or deletion, no bypass actors). Work lands through pull requests; agents stop at the PR.
+- **Required reviewers on the `prod` environment are not available on the org's plan** (GitHub returned a billing-plan error).
+  Compensating control: the `deploy-prod` job runs only on manual `workflow_dispatch`. Revisit if the plan changes.
+- **The first CI run caught what local checks could not** (ruff format and strict mypy were not installed on the laptop);
+  fixed in the same PR. Tests passed on Python 3.8 and 3.12 first time.
+
 ## 2026-11-06: Local synthetic-data demo: owner, compliance and audience decisions
 - **No named owner or business owner.** Amaan decided that a local demo on synthetic data needs neither; the README says so
   rather than leaving TBD. If this ever moves toward real data, a named owner is the first thing to add.

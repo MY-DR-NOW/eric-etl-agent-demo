@@ -59,8 +59,12 @@ jobs:
 
   deploy-prod:
     needs: deploy-dev
+    # The org's GitHub plan does not support required reviewers on environments (checked 2026-11-06),
+    # so prod only runs when a person starts this workflow by hand (workflow_dispatch), never on a push.
+    # Restore required reviewers on the prod environment if the plan changes, then drop this condition.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-22.04
-    environment: prod # required reviewers = the human approval gate
+    environment: prod
     steps:
       - uses: actions/download-artifact@v4
         with:
