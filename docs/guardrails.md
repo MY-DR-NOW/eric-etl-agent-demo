@@ -52,6 +52,11 @@ Layers 1 to 6 plus 3b (the Windows job object and the access report) still apply
 per-run list of every data file opened. Without the VM the file and network limits are enforced by Python code, the process limit by
 Windows; say so plainly. An AppContainer launcher is a possible no-admin alternative (needs ACL set-up and testing; policy may block it).
 
+## Failure handling
+One transaction per file; a database error rolls PROD back and removes that file's rows from STG, so a retry never double-stages.
+A run killed between files leaves whole files only. A lock file (`sandbox/eric.lock`) stops two cycles at once: the second prints
+`LOCKED` and exits 4; a lock over 2 hours old counts as left by a crash. Proven in `tests/test_reliability.py` (see `docs/evidence-pack.md`).
+
 ## The approved fake data
 `tests/fixtures/fake_patient_records_40.txt` (the original 40-patient file, approved) plus two generated files in `synthetic_data/`
 (300 patients x 2 measures, 1000 patients x 3 measures; deterministic from a seed). More: `python tools/generate_fake_data.py --patients N --measures K --seed S`.
