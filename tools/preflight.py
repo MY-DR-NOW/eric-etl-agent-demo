@@ -44,11 +44,11 @@ def check_manifest(manifest: Path, data_dirs: List[Path]) -> Result:
                 on_disk[sha256_file(p)] = p
     problems = []
     for e in permanent:
-        p = on_disk.get(e["sha256"])
-        if p is None:
+        match = on_disk.get(e["sha256"])
+        if match is None:
             problems.append(f"{e['name']}: approved but no matching file found (edited or moved?)")
-        elif check_synthetic(p):
-            problems.append(f"{p.name}: approved but no longer verifies as synthetic")
+        elif check_synthetic(match):
+            problems.append(f"{match.name}: approved but no longer verifies as synthetic")
     if problems:
         return ("FAIL", "approved files verify", "; ".join(problems))
     return ("PASS", "approved files verify", f"{len(permanent)} approved file(s), all present and synthetic")
@@ -77,19 +77,31 @@ def check_agent_config() -> Result:
         problems.append("PreToolUse phi_guard hook missing")
     if any(t in tools_line for t in ("Write", "Edit", "WebFetch", "WebSearch")):
         problems.append(f"eric agent has a write/web tool ({tools_line})")
-    return ("FAIL", "agent config", "; ".join(problems)) if problems else ("PASS", "agent config", "guard hook on, Eric has no write or web tools")
+    return (
+        ("FAIL", "agent config", "; ".join(problems))
+        if problems
+        else ("PASS", "agent config", "guard hook on, Eric has no write or web tools")
+    )
 
 
 def check_no_env_files() -> Result:
     found = [p.name for p in ROOT.glob(".env*") if p.name != ".env.example"]
-    return ("FAIL", "no .env files", ", ".join(found)) if found else ("PASS", "no .env files", "only .env.example (if any)")
+    return (
+        ("FAIL", "no .env files", ", ".join(found))
+        if found
+        else ("PASS", "no .env files", "only .env.example (if any)")
+    )
 
 
 def check_claude_cli() -> Result:
     path = shutil.which("claude")
     if path:
         return ("PASS", "Claude Code CLI", "found, headless runner can be used")
-    return ("WARN", "Claude Code CLI", "not on PATH: the live agent step needs the Claude Code app; tools/run_eric_agent.bat will not work")
+    return (
+        "WARN",
+        "Claude Code CLI",
+        "not on PATH: the live agent step needs the Claude Code app; tools/run_eric_agent.bat will not work",
+    )
 
 
 def check_sandbox() -> Result:
@@ -98,13 +110,19 @@ def check_sandbox() -> Result:
     inbox = ROOT / "sandbox" / "inbox"
     n_inbox = len(list(inbox.iterdir())) if inbox.is_dir() else 0
     if cycles or n_inbox:
-        return ("WARN", "sandbox state", f"{cycles} old run file(s), {n_inbox} inbox file(s): run tools/reset_sandbox.py --yes for a clean demo")
+        return (
+            "WARN",
+            "sandbox state",
+            f"{cycles} old run file(s), {n_inbox} inbox file(s): run tools/reset_sandbox.py --yes for a clean demo",
+        )
     return ("PASS", "sandbox state", "clean")
 
 
 def _run(cmd: List[str]) -> Tuple[int, str]:
     proc = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True)
-    return proc.returncode, (proc.stdout + proc.stderr).strip().splitlines()[-1] if (proc.stdout + proc.stderr).strip() else ""
+    return proc.returncode, (proc.stdout + proc.stderr).strip().splitlines()[-1] if (
+        proc.stdout + proc.stderr
+    ).strip() else ""
 
 
 def check_secret_scan() -> Result:

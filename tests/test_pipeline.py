@@ -116,7 +116,10 @@ class PipelineTest(unittest.TestCase):
         self.write("a.txt", [row()], header=HEADER.replace("MRN", "MRN_X"))
         code = main(["--source-dir", str(self.inbox), "--db", str(self.db)])
         self.assertEqual(code, 1)
-        self.assertEqual(self.query("SELECT status, message FROM etl_audit_log"), [("FAILED", "header does not match expected columns")])
+        self.assertEqual(
+            self.query("SELECT status, message FROM etl_audit_log"),
+            [("FAILED", "header does not match expected columns")],
+        )
 
     def test_trailing_delimiter_is_accepted(self) -> None:
         self.write("a.txt", [row() + "|"], header=HEADER + "|")

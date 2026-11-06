@@ -66,7 +66,10 @@ class EricCycleTest(unittest.TestCase):
             MARK + "\n".join([HEADER] + good + [bad]) + "\n", encoding="utf-8"
         )
         summary, _ = run_cycle(self.sb)
-        self.assertEqual(summary["rejects"], [{"file_name": "PATIENT_MEASURE_2026_11_05.txt", "line_no": 23, "reason": "DOB is not a YYYY-MM-DD date"}])
+        self.assertEqual(
+            summary["rejects"],
+            [{"file_name": "PATIENT_MEASURE_2026_11_05.txt", "line_no": 23, "reason": "DOB is not a YYYY-MM-DD date"}],
+        )
         text = self.all_output_text(summary)
         for value in (SENTINEL_NAME, "01/02/1980", "Testy", "Example", "1980-01-01", "TEST99999"):
             self.assertNotIn(value, text)
@@ -111,7 +114,9 @@ class PhiGuardTest(unittest.TestCase):
     def test_blocks_shell_workarounds(self) -> None:
         self.assertTrue(self.blocked("PowerShell", command="Get-Content sandbox\\inbox\\a.txt"))
         self.assertTrue(self.blocked("Bash", command="sqlite3 x 'select * from patient_measure'"))
-        self.assertTrue(self.blocked("PowerShell", command="python -c \"import sqlite3; sqlite3.connect('sandbox/prod.db')\""))
+        self.assertTrue(
+            self.blocked("PowerShell", command="python -c \"import sqlite3; sqlite3.connect('sandbox/prod.db')\"")
+        )
         self.assertTrue(self.blocked("PowerShell", command="Invoke-Sqlcmd -Query 'select 1'"))
         self.assertTrue(self.blocked("Bash", command="ls \\\\fileserver\\epic_drop"))
         self.assertTrue(self.blocked("Bash", command="python -m etl.eric; type sandbox\\inbox\\a.txt"))

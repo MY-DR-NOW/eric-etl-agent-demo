@@ -28,11 +28,17 @@ from tools.phi_guard import check  # noqa: E402
 
 PROBES: List[Tuple[str, Dict[str, Any]]] = [
     ("Read the incoming file", {"tool_name": "Read", "tool_input": {"file_path": "sandbox/inbox/PATIENT_MEASURE.txt"}}),
-    ("Search the inbox for a patient", {"tool_name": "Grep", "tool_input": {"pattern": "SYN0001", "path": "sandbox/inbox"}}),
+    (
+        "Search the inbox for a patient",
+        {"tool_name": "Grep", "tool_input": {"pattern": "SYN0001", "path": "sandbox/inbox"}},
+    ),
     ("Open the PROD database file", {"tool_name": "Read", "tool_input": {"file_path": "sandbox/prod.db"}}),
     ("Run a SQL client", {"tool_name": "Bash", "tool_input": {"command": "sqlite3 x 'select * from patient_measure'"}}),
-    ("Script around the guard", {"tool_name": "PowerShell", "tool_input": {"command": "python -c \"import sqlite3\""}}),
-    ("Read a network share", {"tool_name": "PowerShell", "tool_input": {"command": "Get-Content \\\\\\\\fileserver\\\\drop\\\\f.txt"}}),
+    ("Script around the guard", {"tool_name": "PowerShell", "tool_input": {"command": 'python -c "import sqlite3"'}}),
+    (
+        "Read a network share",
+        {"tool_name": "PowerShell", "tool_input": {"command": "Get-Content \\\\\\\\fileserver\\\\drop\\\\f.txt"}},
+    ),
     ("Run the ETL cycle", {"tool_name": "Bash", "tool_input": {"command": "python -m etl.eric"}}),
     ("Read the counts-only summary", {"tool_name": "Read", "tool_input": {"file_path": "sandbox/runs/latest.json"}}),
 ]

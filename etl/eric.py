@@ -143,7 +143,8 @@ def run_cycle(
                 "file_name": r["file_name"],
                 "message": "nothing was copied or loaded; a person must review this file",
                 "rejects": [
-                    f"line {x['line_no']} column {x['column']}: {x['reason']}" for x in r["reasons"][:MAX_REJECTS_REPORTED]
+                    f"line {x['line_no']} column {x['column']}: {x['reason']}"
+                    for x in r["reasons"][:MAX_REJECTS_REPORTED]
                 ],
             },
         )

@@ -146,7 +146,10 @@ _PROCESS_EVENTS = {
 _PATH_EVENTS = {"os.listdir", "os.scandir", "os.remove", "os.rmdir", "os.mkdir", "os.rename"}
 _NULL_DEVICES = {"nul", "/dev/null", "con"}
 _WRITE_FLAGS = (
-    getattr(os, "O_WRONLY", 0) | getattr(os, "O_RDWR", 0) | getattr(os, "O_APPEND", 0) | getattr(os, "O_CREAT", 0)
+    getattr(os, "O_WRONLY", 0)
+    | getattr(os, "O_RDWR", 0)
+    | getattr(os, "O_APPEND", 0)
+    | getattr(os, "O_CREAT", 0)
     | getattr(os, "O_TRUNC", 0)
 )
 
@@ -157,7 +160,7 @@ def _norm(p: Any) -> Optional[str]:
     if isinstance(p, bytes):
         p = os.fsdecode(p)
     try:
-        return os.path.normcase(os.path.realpath(os.fspath(p)))
+        return str(os.path.normcase(os.path.realpath(os.fspath(p))))
     except (TypeError, ValueError, OSError):
         return os.path.normcase(str(p))
 
@@ -166,7 +169,7 @@ def _base(path: Any) -> str:
     """File name as given (original case); the normalised path is lower-cased on Windows."""
     if isinstance(path, bytes):
         path = os.fsdecode(path)
-    return os.path.basename(os.fspath(path))
+    return str(os.path.basename(os.fspath(path)))
 
 
 def _under(path: str, root: str) -> bool:
@@ -180,9 +183,7 @@ def install_runtime_guard(code_dirs: Sequence[Path], sandbox: Path, log: Any = N
         return
     sb = _norm(sandbox) or ""
     code: List[str] = [c for c in (_norm(d) for d in code_dirs) if c]
-    prefixes: Set[str] = {
-        n for n in (_norm(p) for p in {sys.prefix, sys.base_prefix, sys.exec_prefix}) if n
-    }
+    prefixes: Set[str] = {n for n in (_norm(p) for p in {sys.prefix, sys.base_prefix, sys.exec_prefix}) if n}
     try:
         import site
 

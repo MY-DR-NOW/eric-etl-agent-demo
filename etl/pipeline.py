@@ -322,9 +322,7 @@ def process_file(
 ) -> FileResult:
     name = path.name
     file_hash = _sha256(path)
-    row = conn.execute(
-        "SELECT status FROM etl_file_registry WHERE file_hash = ?", (file_hash,)
-    ).fetchone()
+    row = conn.execute("SELECT status FROM etl_file_registry WHERE file_hash = ?", (file_hash,)).fetchone()
     if row and row[0] == "SUCCESS":
         LOG.info("%s: skipped, identical content already loaded", name)
         return FileResult(name, "SKIPPED", message="identical content already loaded")
@@ -370,8 +368,7 @@ def process_file(
             after = conn.execute("SELECT COUNT(*) FROM patient_measure").fetchone()[0]
             conn.execute("DELETE FROM stg_patient_measure WHERE source_file = ?", (name,))
             conn.executemany(
-                "INSERT INTO etl_rejected_row (run_id, file_name, line_no, reason)"
-                " VALUES (?, ?, ?, ?)",
+                "INSERT INTO etl_rejected_row (run_id, file_name, line_no, reason)" " VALUES (?, ?, ?, ?)",
                 [(run_id, name, ln, reason) for ln, reason in parsed.rejects],
             )
             result.status = "SUCCESS"

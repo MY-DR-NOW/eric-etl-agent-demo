@@ -22,6 +22,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import Any, Dict
 
 ALLOWED_COMMANDS = {
     "python -m etl.eric",
@@ -51,7 +52,7 @@ def _inside_allowed(raw: str) -> bool:
     return any(p == d.resolve() or d.resolve() in p.parents for d in STRICT_READ_DIRS)
 
 
-def check_strict(payload: dict) -> str:
+def check_strict(payload: Dict[str, Any]) -> str:
     """Allow-list for the Eric agent: one command, and read-only access to counts-only outputs. '' if allowed."""
     tool = payload.get("tool_name")
     tool_input = payload.get("tool_input") or {}
@@ -69,7 +70,7 @@ def check_strict(payload: dict) -> str:
     return "a location other than sandbox/runs, sandbox/alerts/outbox or sandbox/logs"
 
 
-def check(payload: dict) -> str:
+def check(payload: Dict[str, Any]) -> str:
     """Return a block reason, or '' if allowed."""
     if os.environ.get("ERIC_AGENT_STRICT") == "1":
         reason = check_strict(payload)
@@ -81,7 +82,9 @@ def check(payload: dict) -> str:
         return ""
     if payload.get("tool_name") in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
         # Writing code that mentions a .db path is fine; writing INTO a protected location is not.
-        text = json.dumps({"file_path": tool_input.get("file_path", ""), "notebook_path": tool_input.get("notebook_path", "")})
+        text = json.dumps(
+            {"file_path": tool_input.get("file_path", ""), "notebook_path": tool_input.get("notebook_path", "")}
+        )
     else:
         text = json.dumps(tool_input)
     for label, pattern in BLOCKED:

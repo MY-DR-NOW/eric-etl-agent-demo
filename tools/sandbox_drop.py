@@ -36,7 +36,17 @@ from etl.pipeline import COLUMNS  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "fake_patient_records_40.txt"
 IDX = {c: i for i, c in enumerate(COLUMNS)}
-SCENARIOS = ("normal", "changes", "bad_header", "bad_extract", "stale", "duplicate", "not_synthetic", "stray_file", "tampered")
+SCENARIOS = (
+    "normal",
+    "changes",
+    "bad_header",
+    "bad_extract",
+    "stale",
+    "duplicate",
+    "not_synthetic",
+    "stray_file",
+    "tampered",
+)
 
 
 def build_lines(scenario: str, as_of: str, source: Path = FIXTURE) -> List[str]:
@@ -83,7 +93,9 @@ def _register(path: Path, sandbox: Path, scenario: str, verify: bool = True) -> 
     """Stand in for the human approval step: add the file's fingerprint to the approved-sources list."""
     from tools.approve_source import DEMO_NOTE_PREFIX, approve
 
-    approve(path, sandbox.resolve().parent / "approved_sources.json", note=f"{DEMO_NOTE_PREFIX}: {scenario}", verify=verify)
+    approve(
+        path, sandbox.resolve().parent / "approved_sources.json", note=f"{DEMO_NOTE_PREFIX}: {scenario}", verify=verify
+    )
 
 
 def drop(sandbox: Path, scenario: str, as_of: str, source: Path = FIXTURE) -> Path:
@@ -106,7 +118,9 @@ def drop(sandbox: Path, scenario: str, as_of: str, source: Path = FIXTURE) -> Pa
     out.write_text("\n".join(build_lines(scenario, as_of, source)) + "\n", encoding="utf-8")
     if scenario == "tampered":
         text = out.read_text(encoding="utf-8")
-        out.write_text(text.replace("|Open|Open|0|1|", "|Closed|Closed|1|0|", 1), encoding="utf-8")  # edited after the fact
+        out.write_text(
+            text.replace("|Open|Open|0|1|", "|Closed|Closed|1|0|", 1), encoding="utf-8"
+        )  # edited after the fact
         return out  # deliberately not approved
     # not_synthetic is approved without verification so the synthetic gate (not the list) is what stops it
     _register(out, sandbox, scenario, verify=(scenario != "not_synthetic"))

@@ -43,7 +43,9 @@ class AllowlistTest(unittest.TestCase):
             write(inbox / "sub" / NAME, HEADER, row())
             accepted, ignored = select_inbox_files(inbox)
         self.assertEqual([p.name for p in accepted], [NAME])
-        self.assertEqual(sorted(n for n, _ in ignored), ["PATIENT_MEASURE_x.csv", "notes.txt", "patient_measure_x.txt", "sub"])
+        self.assertEqual(
+            sorted(n for n, _ in ignored), ["PATIENT_MEASURE_x.csv", "notes.txt", "patient_measure_x.txt", "sub"]
+        )
 
     def test_name_pattern(self) -> None:
         self.assertTrue(ALLOWED_NAME.match("PATIENT_MEASURE_2026_11_09_RESEND.txt"))

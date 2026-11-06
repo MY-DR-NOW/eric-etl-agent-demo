@@ -26,14 +26,90 @@ sys.path.insert(0, str(ROOT))
 
 from etl.pipeline import COLUMNS  # noqa: E402
 
-FIRST = ["Olivia", "Liam", "Emma", "Noah", "Ava", "Elijah", "Sophia", "Mateo", "Isabella", "Lucas", "Mia", "Ethan",
-         "Amelia", "James", "Harper", "Benjamin", "Evelyn", "Henry", "Abigail", "Alexander", "Ella", "Daniel", "Scarlett",
-         "Michael", "Grace", "Sebastian", "Chloe", "Jack", "Victoria", "Owen", "Riley", "Levi", "Aria", "Samuel", "Lily",
-         "David", "Zoey", "Julian", "Nora", "Isaac"]
-LAST = ["Carter", "Brooks", "Reed", "Parker", "Hayes", "Morgan", "Bell", "Rivera", "Cooper", "Ward", "Foster", "Bennett",
-        "Price", "Collins", "Gray", "Hughes", "Ross", "Kelly", "Sanders", "Wood", "Bailey", "Powell", "Long", "Perry",
-        "Russell", "Bryant", "Griffin", "Diaz", "Butler", "Simmons", "Coleman", "Jenkins", "Fisher", "West", "Stone",
-        "Wells", "Ford", "Mills", "Graham", "Ortiz"]
+FIRST = [
+    "Olivia",
+    "Liam",
+    "Emma",
+    "Noah",
+    "Ava",
+    "Elijah",
+    "Sophia",
+    "Mateo",
+    "Isabella",
+    "Lucas",
+    "Mia",
+    "Ethan",
+    "Amelia",
+    "James",
+    "Harper",
+    "Benjamin",
+    "Evelyn",
+    "Henry",
+    "Abigail",
+    "Alexander",
+    "Ella",
+    "Daniel",
+    "Scarlett",
+    "Michael",
+    "Grace",
+    "Sebastian",
+    "Chloe",
+    "Jack",
+    "Victoria",
+    "Owen",
+    "Riley",
+    "Levi",
+    "Aria",
+    "Samuel",
+    "Lily",
+    "David",
+    "Zoey",
+    "Julian",
+    "Nora",
+    "Isaac",
+]
+LAST = [
+    "Carter",
+    "Brooks",
+    "Reed",
+    "Parker",
+    "Hayes",
+    "Morgan",
+    "Bell",
+    "Rivera",
+    "Cooper",
+    "Ward",
+    "Foster",
+    "Bennett",
+    "Price",
+    "Collins",
+    "Gray",
+    "Hughes",
+    "Ross",
+    "Kelly",
+    "Sanders",
+    "Wood",
+    "Bailey",
+    "Powell",
+    "Long",
+    "Perry",
+    "Russell",
+    "Bryant",
+    "Griffin",
+    "Diaz",
+    "Butler",
+    "Simmons",
+    "Coleman",
+    "Jenkins",
+    "Fisher",
+    "West",
+    "Stone",
+    "Wells",
+    "Ford",
+    "Mills",
+    "Graham",
+    "Ortiz",
+]
 MEASURES = [
     ("AWV", "Annual Wellness Visit"),
     ("BCS", "Breast Cancer Screening"),
@@ -78,8 +154,28 @@ def generate(patients: int, measures: int, seed: int, as_of: str, start_id: int 
                 eligible, status, comp, is_open = "1", "Open", "0", "1"
             lines.append(
                 "|".join(
-                    [pid, mrn, first, last, dob.isoformat(), str(age), sex, payer, lob, code, name, eligible, status,
-                     status, comp, is_open, visit, provider, dept, as_of]
+                    [
+                        pid,
+                        mrn,
+                        first,
+                        last,
+                        dob.isoformat(),
+                        str(age),
+                        sex,
+                        payer,
+                        lob,
+                        code,
+                        name,
+                        eligible,
+                        status,
+                        status,
+                        comp,
+                        is_open,
+                        visit,
+                        provider,
+                        dept,
+                        as_of,
+                    ]
                 )
             )
     return lines
@@ -91,12 +187,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--measures", type=int, default=2, help="measure rows per patient (1-6)")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--as-of", default="2026-11-05")
-    ap.add_argument("--start-id", type=int, default=1001, help="first patient number (SYN0001-SYN0040 are the 40-record file)")
+    ap.add_argument(
+        "--start-id", type=int, default=1001, help="first patient number (SYN0001-SYN0040 are the 40-record file)"
+    )
     ap.add_argument("--out", type=Path, default=None)
     ap.add_argument("--no-approve", action="store_true", help="do not add the file to the approved-sources list")
     args = ap.parse_args(argv)
 
-    out = args.out or (ROOT / "synthetic_data" / f"fake_patient_records_{args.patients}x{args.measures}_seed{args.seed}.txt")
+    out = args.out or (
+        ROOT / "synthetic_data" / f"fake_patient_records_{args.patients}x{args.measures}_seed{args.seed}.txt"
+    )
     out.parent.mkdir(parents=True, exist_ok=True)
     lines = generate(args.patients, args.measures, args.seed, args.as_of, args.start_id)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")

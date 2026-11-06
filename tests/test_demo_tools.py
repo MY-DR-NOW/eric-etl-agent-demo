@@ -64,7 +64,12 @@ class ScenarioTest(unittest.TestCase):
     def test_every_scenario_builds_a_header(self) -> None:
         for name in SCENARIOS:
             if name != "duplicate":
-                self.assertTrue(any(line.startswith("Patient_ID|") or "Patient_ID|" in line for line in build_lines(name, "2026-11-09")))
+                self.assertTrue(
+                    any(
+                        line.startswith("Patient_ID|") or "Patient_ID|" in line
+                        for line in build_lines(name, "2026-11-09")
+                    )
+                )
 
 
 class ResetTest(unittest.TestCase):
