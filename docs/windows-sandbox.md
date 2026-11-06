@@ -11,6 +11,9 @@ It gives Eric a boundary that Windows itself enforces, which the Python guard al
 | Folders it can see | Three mounts: project (read-only), Python (read-only), results (read-write). Cycle mode adds the inbox (read-only). Nothing else from this laptop or any share. |
 | What leaves | Only `.json`, `.txt`, `.log` files from `runs`, `alerts/outbox`, `logs` (counts only). Databases, work copies and inbox files stay in the VM and are erased. |
 
+**Status:** enabled by IT and verified on the demo laptop on 2026-11-06 (verify mode and cycle mode both PASS). Only one Windows
+Sandbox window can run at a time: close it between runs.
+
 ## One-time setup (needs an administrator; nobody else can do this for you)
 1. Open **PowerShell as Administrator** and run:
 ```
