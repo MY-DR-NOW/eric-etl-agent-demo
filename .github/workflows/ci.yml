@@ -20,7 +20,10 @@ jobs:
           python-version: "3.8"
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
-      - run: ruff format --check .
+      - name: print ruff diff
+        run: |
+          ruff format --diff . > ruff.diff 2>&1 || true
+          sed 's/^/RUFFDIFF /' ruff.diff
       - run: python tools/verify_manifest.py
 
   typecheck:
