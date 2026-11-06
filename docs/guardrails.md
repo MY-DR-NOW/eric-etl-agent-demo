@@ -11,6 +11,7 @@ Goal: on a laptop, with fake data only, the pipeline reads **nothing** except al
 | 1c | List review | CI and preflight run `tools/verify_manifest.py`: every approval must match a committed synthetic file that passes the gate, with a reason, no temporary entries, no unapproved data file in the repo. The agent hook blocks hand-edits of the list. | `tools/verify_manifest.py` |
 | 2 | Synthetic gate | File needs a `# SYNTHETIC TEST DATA` marker, and every row needs Patient_ID `SYN####`, MRN `TEST####`, Payer "Synthetic...". One bad row refuses the whole file before anything is copied or loaded. Reasons: line and column only. | `check_synthetic` |
 | 3 | Runtime confinement | Python audit hook, cannot be removed in-process. Reads only from code folders, the Python install and the sandbox. Inbox is read-only and only allowlisted names open. No network, subprocesses, process signals or native code. Databases only inside the sandbox. Covers open, list, walk, glob, copy, move, delete, chmod, utime, truncate, hard and symbolic links, chdir. No runnable file types (`.py .pyd .dll .exe .bat .ps1 ...`) can be written, even in the sandbox. A blocked action raises `GuardViolation`, which is **not** an `OSError`, so library code cannot swallow it. | `install_runtime_guard`, installed by `python -m etl.eric` |
+| 3b | Windows job object + access report | Eric puts itself in a Windows job object (no admin needed): Windows itself refuses any new process (even calls that bypass Python's own checks) and caps memory at 1 GB. Every run writes `sandbox/runs/access_report.json`: which areas were read or written, the names of the inbox files read, and how many actions were blocked. A reviewer can see exactly which data files Eric opened. Best effort: reported as `os_job_limits` false on other systems. | `etl/oslimits.py`, `etl/guardrails.py` |
 | 4 | Alerts, logs, names | Alert fields whitelisted and pattern-scanned; no field values in logs or rejects. File names are chosen by whoever drops the file, so any name that is not short and plain is shown as its length and a fingerprint (`display_name`), which stops a file name from carrying instructions to the agent. | `etl/alerts.py`, `display_name` |
 | 5 | Agent guard | Claude Code hook blocks every tool call touching inbox, work copies, databases, shares, SQL clients, `..` path climbing, and hand-edits of the approved list. **Strict mode** is an allow-list: exactly `python -m etl.eric` (or `--dry-run`), read-only access to `sandbox/runs`, `sandbox/alerts/outbox`, `sandbox/logs`, every other tool and every `..` anywhere in an argument denied. It is switched on for the Eric agent through its own definition (`.claude/agents/eric.md`) and by `tools/run_eric_agent.bat`. The hook fails closed: bad input, a crash or a path Windows cannot resolve all block. | `tools/phi_guard.py` |
 | 6 | Secret scan | Hook and CI gate for secrets and SSN-like numbers. | `tools/scan_secrets.py` |
@@ -40,6 +41,14 @@ python tools/sandbox_vm.py check-host             # is Windows Sandbox installed
 - Proven only **inside** the VM, by `python tools/sandbox_vm.py check-results`: no TCP, no DNS, read-only mounts really read-only,
   host folders and other drives invisible, no data files anywhere in user profiles, unit tests and the full scripted demo pass.
   This needs the Windows Sandbox feature (see `docs/windows-sandbox.md`).
+
+## What can be done without Windows Sandbox or administrator rights
+In place now: layers 1 to 6 plus 3b (the Windows job object and the access report). Together they give an operating-system refusal of
+new processes and a per-run list of every data file opened.
+Not possible without admin: blocking the network at the OS level (needs a firewall rule), a separate Windows user, Windows Sandbox,
+WSL or containers. Possible later without admin but more work: launching Eric in a Windows AppContainer (no network, no file access
+except granted folders), which needs its own ACL set-up and testing and may be blocked by company policy.
+Until one of those is in place, say it plainly: the file and network limits are enforced by Python code, the process limit by Windows.
 
 ## The approved fake data
 `tests/fixtures/fake_patient_records_40.txt` (the original 40-patient file, approved) plus two generated files in `synthetic_data/`

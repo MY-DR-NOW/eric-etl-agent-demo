@@ -14,6 +14,9 @@ Newest first. Append-only: to reverse a decision, add a new entry and mark the o
   so a file name cannot carry instructions to the agent.
 - **Temporary demo approvals moved to a git-ignored `approved_sources.demo.json`.** The committed list changes only by pull
   request, and CI runs `tools/verify_manifest.py` against it.
+- **No admin on the demo laptop, so Windows Sandbox cannot be enabled there.** Options recorded: ask IT for a one-time enablement,
+  or use a personal laptop with admin; meanwhile Eric adds a Windows job object (no new processes, 1 GB cap) and writes an access report.
+  Wording rule: do not claim an OS-level file or network boundary until Windows Sandbox (or an AppContainer) is actually in place.
 - **Red-team and injection tests are part of the suite** and must stay green; the first run of them found real gaps, now fixed.
 
 ## 2026-11-06: Repository created; prod approval gate is manual-dispatch only

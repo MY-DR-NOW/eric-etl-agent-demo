@@ -34,7 +34,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from etl.alerts import send_alert
-from etl.guardrails import check_synthetic, display_name, install_runtime_guard, load_approvals, select_inbox_files
+from etl.guardrails import (
+    access_report,
+    check_synthetic,
+    display_name,
+    install_runtime_guard,
+    load_approvals,
+    select_inbox_files,
+)
+from etl.oslimits import apply_job_limits
 from etl.pipeline import Config, RunSummary, _dry_run, _now, _sha256, run_pipeline
 
 LOG = logging.getLogger("etl.eric")
@@ -280,12 +288,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     approved = load_approvals(manifest_path)  # read before the runtime guard closes the door on other folders
     Sandbox(args.sandbox).ensure()
     root = Path(__file__).resolve().parent.parent
+    job_limits = apply_job_limits()  # Windows enforces: no child processes, capped memory (before ctypes is blocked)
     install_runtime_guard([root / "etl", root / "tools"], args.sandbox, LOG)  # cannot be undone in this process
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         handlers=[logging.StreamHandler(sys.stderr), logging.FileHandler(str(args.sandbox / "logs" / "eric.log"))],
     )
+    LOG.info("operating-system job limits applied: %s", job_limits)
     try:
         summary, code = run_cycle(args.sandbox, args.dry_run, args.bad_row_threshold, approved)
     except Exception as exc:  # last-resort alert; type name only, never data
@@ -298,6 +308,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         )
         print(json.dumps({"status": "CRASHED", "error_type": type(exc).__name__}))
         return 3
+    report = access_report()
+    report["os_job_limits"] = job_limits
+    (args.sandbox / "runs" / "access_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2))
     return code
 

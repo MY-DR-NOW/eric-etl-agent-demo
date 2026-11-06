@@ -74,6 +74,22 @@ def denial_count() -> int:
     return len(DENIALS)
 
 
+# What this process actually opened, recorded by the runtime guard. Only counts per area, plus the NAMES of
+# inbox/work files (allowlisted names only, never contents), so a reviewer can see exactly which data files were read.
+ACCESS: Dict[str, Any] = {"read": {}, "write": {}, "inbox_files_read": set(), "work_files_touched": set()}
+
+
+def access_report() -> Dict[str, Any]:
+    return {
+        "reads_by_area": dict(sorted(ACCESS["read"].items())),
+        "writes_by_area": dict(sorted(ACCESS["write"].items())),
+        "inbox_files_read": sorted(ACCESS["inbox_files_read"]),
+        "work_files_touched": sorted(ACCESS["work_files_touched"]),
+        "actions_blocked": len(DENIALS),
+        "guard_installed": _INSTALLED,
+    }
+
+
 # ------------------------------------------------------------------ layer 1
 def select_inbox_files(inbox: Path) -> Tuple[List[Path], List[Tuple[str, str]]]:
     """Return (accepted files, [(name, reason)] ignored). Decides by name and metadata; never opens a file."""
@@ -279,7 +295,34 @@ def install_runtime_guard(code_dirs: Sequence[Path], sandbox: Path, log: Any = N
                 pass
         raise GuardViolation(msg)
 
+    def area(p: str) -> str:
+        if _under(p, os.path.join(sb, "inbox")):
+            return "inbox"
+        if _under(p, os.path.join(sb, "work")):
+            return "work"
+        if _under(p, sb):
+            return "sandbox"
+        if any(_under(p, c) for c in code):
+            return "code"
+        return "python"
+
+    def record(p: str, name: str, writing: bool) -> None:
+        a = area(p)
+        bucket = ACCESS["write" if writing else "read"]
+        bucket[a] = bucket.get(a, 0) + 1
+        if a == "inbox" and not writing:
+            ACCESS["inbox_files_read"].add(name)
+        elif a == "work":
+            ACCESS["work_files_touched"].add(name)
+
     def check_path(path: Any, writing: bool, is_open: bool = False) -> None:
+        _check_path(path, writing, is_open)
+        if is_open:
+            p = _norm(path)
+            if p is not None and os.path.basename(p) not in _NULL_DEVICES:
+                record(p, _base(path), writing)
+
+    def _check_path(path: Any, writing: bool, is_open: bool = False) -> None:
         p = _norm(path)
         if p is None or os.path.basename(p) in _NULL_DEVICES:
             return
