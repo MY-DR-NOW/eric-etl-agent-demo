@@ -41,11 +41,16 @@ def reset(sandbox: Path) -> int:
         else:
             item.unlink()
         removed += 1
-    from tools.approve_source import remove_demo_entries  # demo-scenario approvals go with the sandbox
+    from etl.guardrails import DEMO_MANIFEST_NAME
+    from tools.approve_source import remove_demo_entries
 
-    manifest = sandbox.resolve().parent / "approved_sources.json"
+    root = sandbox.resolve().parent
+    demo = root / DEMO_MANIFEST_NAME  # temporary demo-scenario approvals go with the sandbox
+    if demo.exists():
+        demo.unlink()
+    manifest = root / "approved_sources.json"
     if manifest.exists():
-        remove_demo_entries(manifest)
+        remove_demo_entries(manifest)  # tidy up entries left by older versions
     return removed
 
 

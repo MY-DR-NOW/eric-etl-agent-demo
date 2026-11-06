@@ -1,0 +1,3 @@
+# Approved data files are fingerprinted byte for byte (SHA-256), so git must never change their line endings.
+synthetic_data/*.txt -text
+tests/fixtures/*.txt -text

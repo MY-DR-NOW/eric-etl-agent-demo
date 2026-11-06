@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Dict
 
 from etl.eric import run_cycle
-from etl.guardrails import ALLOWED_NAME, check_synthetic, load_manifest, select_inbox_files
+from etl.guardrails import ALLOWED_NAME, check_synthetic, load_approvals, load_manifest, select_inbox_files
 from tests.test_pipeline import HEADER, row
 from tools.approve_source import approve, remove_demo_entries
 from tools.generate_fake_data import generate
@@ -228,10 +228,10 @@ class ApprovedSourcesTest(unittest.TestCase):
 
     def test_approved_file_loads_and_unapproved_synthetic_looking_file_is_refused(self) -> None:
         good = drop(self.sb, "normal", "2026-11-09")
-        self.assertEqual(self.cycle(load_manifest(self.manifest))["status"], "SUCCESS")
+        self.assertEqual(self.cycle(load_approvals(self.manifest))["status"], "SUCCESS")
         good.unlink()
         drop(self.sb, "tampered", "2026-11-10")
-        s = self.cycle(load_manifest(self.manifest))
+        s = self.cycle(load_approvals(self.manifest))
         self.assertEqual(s["status"], "REFUSED")
         self.assertIn("approved-sources", s["refused"][0]["reasons"][0]["reason"])
 
@@ -246,13 +246,14 @@ class ApprovedSourcesTest(unittest.TestCase):
             approve(f, self.manifest)
         self.assertEqual(load_manifest(self.manifest), {})
 
-    def test_reset_removes_only_demo_approvals(self) -> None:
-        drop(self.sb, "normal", "2026-11-09")  # demo approval
+    def test_demo_approvals_live_in_a_separate_file_and_reset_removes_only_them(self) -> None:
+        drop(self.sb, "normal", "2026-11-09")  # temporary demo approval
         approve(FIXTURE, self.manifest, note="permanent")
-        self.assertEqual(len(load_manifest(self.manifest)), 2)
+        self.assertEqual([e["note"] for e in load_manifest(self.manifest).values()], ["permanent"])
+        self.assertEqual(len(load_approvals(self.manifest)), 2)
         reset(self.sb)
-        left = list(load_manifest(self.manifest).values())
-        self.assertEqual([e["note"] for e in left], ["permanent"])
+        self.assertEqual([e["note"] for e in load_approvals(self.manifest).values()], ["permanent"])
+        self.assertFalse((self.base / "approved_sources.demo.json").exists())
         self.assertEqual(remove_demo_entries(self.manifest), 0)
 
 

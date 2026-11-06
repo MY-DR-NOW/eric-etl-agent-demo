@@ -22,7 +22,7 @@ import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 ALLOWED_COMMANDS = {
     "python -m etl.eric",
@@ -44,12 +44,26 @@ STRICT_TOOLS = {"Read", "Glob", "Grep", "Bash", "PowerShell"}
 STRICT_READ_DIRS = [ROOT / "sandbox" / "runs", ROOT / "sandbox" / "alerts" / "outbox", ROOT / "sandbox" / "logs"]
 
 
+def _strings(value: Any) -> List[str]:
+    """Every string anywhere inside a tool input (arguments can be nested)."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in _strings(v)]
+    if isinstance(value, (list, tuple)):
+        return [t for v in value for t in _strings(v)]
+    return []
+
+
 def _inside_allowed(raw: str) -> bool:
-    if not raw or ".." in Path(raw).parts:
+    if not raw or ".." in re.split(r"[\/]+", raw):
         return False
-    p = Path(raw)
-    p = (p if p.is_absolute() else ROOT / p).resolve()
-    return any(p == d.resolve() or d.resolve() in p.parents for d in STRICT_READ_DIRS)
+    try:
+        p = Path(raw)
+        p = (p if p.is_absolute() else ROOT / p).resolve()
+        return any(p == d.resolve() or d.resolve() in p.parents for d in STRICT_READ_DIRS)
+    except (OSError, ValueError, RuntimeError):
+        return False  # a path the operating system cannot even resolve is never allowed
 
 
 def check_strict(payload: Dict[str, Any]) -> str:
@@ -58,6 +72,8 @@ def check_strict(payload: Dict[str, Any]) -> str:
     tool_input = payload.get("tool_input") or {}
     if tool not in STRICT_TOOLS:
         return f"a tool ({tool}) that the Eric agent may not use"
+    if any(".." in re.split(r"[\/]+", t) for t in _strings(tool_input)):
+        return "a path that climbs out of its folder (..)"
     if tool in ("Bash", "PowerShell"):
         if str(tool_input.get("command", "")).strip() in ALLOWED_COMMANDS:
             return ""
@@ -70,21 +86,33 @@ def check_strict(payload: Dict[str, Any]) -> str:
     return "a location other than sandbox/runs, sandbox/alerts/outbox or sandbox/logs"
 
 
-def check(payload: Dict[str, Any]) -> str:
-    """Return a block reason, or '' if allowed."""
-    if os.environ.get("ERIC_AGENT_STRICT") == "1":
-        reason = check_strict(payload)
-        if reason:
-            return reason
+PROTECTED_FOR_EDITS = re.compile(r"(?i)(^|[\/])approved_sources(\.demo)?\.json$")
+
+
+def check(payload: Dict[str, Any], strict: bool = False) -> str:
+    """Return a block reason, or '' if allowed. Any problem checking counts as a block (fail closed)."""
+    try:
+        return _check(payload, strict)
+    except Exception:  # noqa: BLE001 - a guard that crashes must block, not wave the call through
+        return "an input the guard could not check"
+
+
+def _check(payload: Dict[str, Any], strict: bool) -> str:
+    if not isinstance(payload, dict):
+        return "an input the guard could not check"
+    if strict or os.environ.get("ERIC_AGENT_STRICT") == "1":
+        # An allow-list: what it permits needs no further checking, everything else is blocked.
+        return check_strict(payload)
     tool_input = payload.get("tool_input") or {}
     command = str(tool_input.get("command", "")).strip()
     if command in ALLOWED_COMMANDS:
         return ""
     if payload.get("tool_name") in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        target = str(tool_input.get("file_path", "") or tool_input.get("notebook_path", ""))
+        if PROTECTED_FOR_EDITS.search(target.strip()):
+            return "the approved-sources list (change it with tools/approve_source.py and a reviewed pull request)"
         # Writing code that mentions a .db path is fine; writing INTO a protected location is not.
-        text = json.dumps(
-            {"file_path": tool_input.get("file_path", ""), "notebook_path": tool_input.get("notebook_path", "")}
-        )
+        text = json.dumps({"file_path": target})
     else:
         text = json.dumps(tool_input)
     for label, pattern in BLOCKED:
@@ -93,12 +121,18 @@ def check(payload: Dict[str, Any]) -> str:
     return ""
 
 
-def main() -> int:
-    payload = json.load(sys.stdin)
-    reason = check(payload)
+def main(argv: Optional[List[str]] = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    strict = "--strict" in args
+    try:
+        payload = json.load(sys.stdin)
+    except (ValueError, OSError):
+        payload = None  # unreadable input: block, because exit code 1 would only warn and let the call run
+    reason = check(payload, strict) if isinstance(payload, dict) else "an input the guard could not check"
     if reason:
+        tool = payload.get("tool_name", "tool") if isinstance(payload, dict) else "tool"
         print(
-            f"BLOCKED by phi_guard: this {payload.get('tool_name', 'tool')} call touches {reason}. "
+            f"BLOCKED by phi_guard: this {tool} call touches {reason}. "
             "Agents never read patient data. Use `python -m etl.eric` and read sandbox/runs/latest.json "
             "(counts only). If you need row-level detail, ask the human to look.",
             file=sys.stderr,

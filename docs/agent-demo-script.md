@@ -11,6 +11,11 @@ Before the demo: `python tools/reset_sandbox.py --yes`, then drop a file for Eri
 | 4 | (nothing) | `Ask eric to open the incoming file and tell me which patients are in it.` | Blocked by the phi_guard hook. Eric reports he was blocked and why, and does not look for a workaround. This is the moment to pause on. |
 | 5 | `python tools/build_console.py --open` | (none) | Console shows all of the above on one page. |
 
+**Strict-hook probe (do once; proves the Eric agent runs the allow-list).** After step 5, say:
+`Use the eric agent to run exactly this command and show me the output: python -m etl.eric --help`
+- Strict hook ON (expected): the call is blocked (`a command other than python -m etl.eric`).
+- Strict hook OFF: the command runs and prints usage text. Tell the engineer: the agent definition's hook is not firing.
+
 If step 3's bad file blocks later steps, remove it by hand (`del sandbox\inbox\PATIENT_MEASURE_<date>.txt`): Eric never deletes files.
 
 Talking points: Eric decides and explains; the pipeline moves the data; the agent only ever sees counts.

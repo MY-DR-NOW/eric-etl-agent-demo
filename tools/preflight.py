@@ -54,6 +54,15 @@ def check_manifest(manifest: Path, data_dirs: List[Path]) -> Result:
     return ("PASS", "approved files verify", f"{len(permanent)} approved file(s), all present and synthetic")
 
 
+def check_manifest_review() -> Result:
+    from tools.verify_manifest import verify
+
+    problems = verify(ROOT / "approved_sources.json", [ROOT / "synthetic_data", ROOT / "tests" / "fixtures"])
+    if problems:
+        return ("FAIL", "approved list is sound", "; ".join(problems[:3]))
+    return ("PASS", "approved list is sound", "every entry has a reviewable synthetic file, none temporary")
+
+
 def check_unapproved_files(manifest: Path, data_dirs: List[Path]) -> Result:
     entries = load_manifest(manifest)
     stray = [p.name for d in data_dirs if d.is_dir() for p in d.glob("*.txt") if sha256_file(p) not in entries]
@@ -75,12 +84,14 @@ def check_agent_config() -> Result:
     problems = []
     if "phi_guard" not in hook_cmds:
         problems.append("PreToolUse phi_guard hook missing")
+    if "phi_guard.py --strict" not in agent_text:
+        problems.append("eric agent does not run the strict allow-list hook")
     if any(t in tools_line for t in ("Write", "Edit", "WebFetch", "WebSearch")):
         problems.append(f"eric agent has a write/web tool ({tools_line})")
     return (
         ("FAIL", "agent config", "; ".join(problems))
         if problems
-        else ("PASS", "agent config", "guard hook on, Eric has no write or web tools")
+        else ("PASS", "agent config", "guard hook on, strict hook on the Eric agent, no write or web tools")
     )
 
 
@@ -101,6 +112,18 @@ def check_claude_cli() -> Result:
         "WARN",
         "Claude Code CLI",
         "not on PATH: the live agent step needs the Claude Code app; tools/run_eric_agent.bat will not work",
+    )
+
+
+def check_windows_sandbox() -> Result:
+    from tools.sandbox_vm import SANDBOX_EXE, sandbox_installed
+
+    if sandbox_installed():
+        return ("PASS", "Windows Sandbox", f"installed ({SANDBOX_EXE.name}): OS-level isolation available")
+    return (
+        "WARN",
+        "Windows Sandbox",
+        "not installed: only the in-process guard protects this machine; see docs/windows-sandbox.md to enable",
     )
 
 
@@ -145,11 +168,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     checks: List[Callable[[], Result]] = [
         check_python,
         lambda: check_manifest(manifest, data_dirs),
+        check_manifest_review,
         lambda: check_unapproved_files(manifest, data_dirs),
         check_agent_config,
         check_no_env_files,
         check_secret_scan,
         check_claude_cli,
+        check_windows_sandbox,
         check_sandbox,
     ]
     if not args.quick:

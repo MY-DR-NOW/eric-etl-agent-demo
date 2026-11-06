@@ -37,10 +37,13 @@ Outputs: `sandbox/runs/latest.json` (counts only), `sandbox/alerts/outbox/*.txt`
    file, network and process access for the whole `python -m etl.eric` process.
 1. `tools/phi_guard.py` PreToolUse hook on EVERY tool call: blocks sandbox/inbox, sandbox/work, *.db, UNC shares, DB clients.
    The only data-touching command allowed is `python -m etl.eric`.
-2. `.claude/settings.json` deny rules on the same paths (backup layer).
+2. `.claude/settings.json` deny rules on the same paths (backup layer). The Eric agent also runs `phi_guard.py --strict` (allow-list).
 3. Pipeline never logs or stores field values; rejects are line number + column name.
 4. `etl/alerts.py` whitelists alert fields and scans alert text before writing.
 5. `tools/scan_secrets.py` PostToolUse hook + CI gate.
+6. Windows Sandbox (`tools/sandbox_vm.py`, docs/windows-sandbox.md): Eric inside a no-network VM; only counts-only files come back.
+7. `etl/oslimits.py`: Windows job object (no new processes, memory cap); `sandbox/runs/access_report.json` lists data files opened.
+8. Tests that attack the guards (`tests/test_redteam.py`, `tests/test_injection.py`) must stay green.
 
 ## Rules specific to this repo
 - Never log or store a source field value in logs, reject reasons or error messages. Only use line numbers and column names.
