@@ -28,7 +28,16 @@ def reset(sandbox: Path) -> int:
     removed = 0
     for item in sandbox.iterdir():
         if item.is_dir():
-            shutil.rmtree(str(item))
+            # A folder can be held open by another program (Explorer, a file pane). Empty it and carry on;
+            # an empty folder left behind is harmless because Eric re-creates what it needs.
+            shutil.rmtree(str(item), ignore_errors=True)
+            if item.exists():
+                leftover = [p for p in item.rglob("*") if p.is_file()]
+                if leftover:
+                    raise SystemExit(
+                        f"could not remove {len(leftover)} file(s) under {item}; close programs using them"
+                    )
+                print(f"note: could not remove the empty folder {item.name} (in use); contents are gone")
         else:
             item.unlink()
         removed += 1
