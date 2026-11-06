@@ -37,7 +37,9 @@ class VerifyManifestTest(unittest.TestCase):
         self.manifest.write_text(json.dumps(data), encoding="utf-8")
 
     def test_the_real_committed_list_is_sound(self) -> None:
-        self.assertEqual(verify(ROOT / "approved_sources.json", [ROOT / "synthetic_data", ROOT / "tests" / "fixtures"]), [])
+        self.assertEqual(
+            verify(ROOT / "approved_sources.json", [ROOT / "synthetic_data", ROOT / "tests" / "fixtures"]), []
+        )
 
     def test_git_keeps_approved_data_files_byte_for_byte(self) -> None:
         # Fingerprints are over raw bytes; a line-ending rewrite by git would break every approval on other machines.
@@ -65,7 +67,9 @@ class VerifyManifestTest(unittest.TestCase):
         self.assertTrue(any("synthetic-data gate" in p for p in self.problems()))
 
     def test_unapproved_file_in_the_data_folder_is_a_problem(self) -> None:
-        (self.data / "extra.txt").write_text("# SYNTHETIC TEST DATA ONLY\n" + HEADER + "\n" + row() + "\n", encoding="utf-8")
+        (self.data / "extra.txt").write_text(
+            "# SYNTHETIC TEST DATA ONLY\n" + HEADER + "\n" + row() + "\n", encoding="utf-8"
+        )
         self.assertTrue(any("extra.txt" in p for p in self.problems()))
 
     def test_temporary_demo_approval_must_not_be_committed(self) -> None:

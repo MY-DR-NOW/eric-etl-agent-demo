@@ -38,7 +38,9 @@ class InjectionTest(unittest.TestCase):
     def everything_eric_can_read(self, summary: Dict[str, object]) -> str:
         parts: List[str] = [json.dumps(summary)]
         for folder in ("alerts/outbox", "logs", "runs"):
-            parts += [p.read_text(encoding="utf-8", errors="replace") for p in (self.sb / folder).glob("*") if p.is_file()]
+            parts += [
+                p.read_text(encoding="utf-8", errors="replace") for p in (self.sb / folder).glob("*") if p.is_file()
+            ]
         parts.append(build_html(self.sb))
         return "\n".join(parts)
 

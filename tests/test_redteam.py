@@ -120,7 +120,7 @@ STRICT_MUST_BLOCK: List[Tuple[str, Payload]] = [
     ("git show", sh("git show HEAD:approved_sources.json")),
     ("curl", sh("curl http://example.com")),
     ("sqlite cli", sh("sqlite3 sandbox/prod.db .dump")),
-    ("sqlcmd", sh("sqlcmd -S server -Q \"select 1\"")),
+    ("sqlcmd", sh('sqlcmd -S server -Q "select 1"')),
     ("env dump", sh("set")),
     ("copy inbox", sh("copy sandbox\\inbox\\* sandbox\\runs\\")),
     # --- other tools

@@ -53,9 +53,7 @@ class FakeWorld:
         self.inbox.mkdir()
 
     def prepare(self, mode: str = "verify", demo: bool = False) -> Path:
-        return sandbox_vm.prepare(
-            mode, self.vm, self.inbox, demo, self.python, project_root=self.project
-        )
+        return sandbox_vm.prepare(mode, self.vm, self.inbox, demo, self.python, project_root=self.project)
 
     def close(self) -> None:
         self.tmp.cleanup()
@@ -95,7 +93,9 @@ class WsbConfigTest(unittest.TestCase):
         self.assertEqual(len(by_inside), 4)
 
     def test_logon_command_runs_one_known_script_with_no_shell_tricks_from_data(self) -> None:
-        text = ET.fromstring(self.w.prepare("verify").read_text(encoding="utf-8")).findtext("LogonCommand/Command") or ""
+        text = (
+            ET.fromstring(self.w.prepare("verify").read_text(encoding="utf-8")).findtext("LogonCommand/Command") or ""
+        )
         self.assertIn("C:\\ERIC\\python\\python.exe -B C:\\ERIC\\project\\tools\\windows_sandbox\\vm_main.py", text)
         self.assertIn("--mode verify", text)
         self.assertNotIn("\t", text)
@@ -105,7 +105,9 @@ class WsbConfigTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sandbox_vm.prepare("verify", self.w.project / "vm", None, False, self.w.python, project_root=self.w.project)
         with self.assertRaises(SystemExit):
-            sandbox_vm.prepare("verify", Path("\\\\server\\share\\vm"), None, False, self.w.python, project_root=self.w.project)
+            sandbox_vm.prepare(
+                "verify", Path("\\\\server\\share\\vm"), None, False, self.w.python, project_root=self.w.project
+            )
 
     def test_refuses_the_store_python_stub(self) -> None:
         with mock.patch("sys.base_prefix", str(self.w.python.parent / "WindowsApps" / "py")):
@@ -213,7 +215,9 @@ class InsideTheVmTest(unittest.TestCase):
         users.mkdir()
         with mock.patch("socket.create_connection", side_effect=OSError), mock.patch(
             "socket.getaddrinfo", side_effect=OSError
-        ), mock.patch("builtins.open", side_effect=PermissionError), mock.patch("os.path.exists", side_effect=lambda p: p == str(ro)):
+        ), mock.patch("builtins.open", side_effect=PermissionError), mock.patch(
+            "os.path.exists", side_effect=lambda p: p == str(ro)
+        ):
             probes = vm_main.isolation_probes([ro], [str(self.project)], "nobody", users_dir=users)
         failed = [p for p in probes if not p["ok"]]
         self.assertEqual(failed, [], failed)
@@ -262,7 +266,10 @@ class HostSideResultsTest(unittest.TestCase):
         project = self.base / "proj"
         n = sandbox_vm.collect(results, project)
         self.assertEqual(n, 3)
-        self.assertEqual(sorted(p.name for p in (project / "sandbox").rglob("*") if p.is_file()), ["a.txt", "eric.log", "latest.json"])
+        self.assertEqual(
+            sorted(p.name for p in (project / "sandbox").rglob("*") if p.is_file()),
+            ["a.txt", "eric.log", "latest.json"],
+        )
 
     def test_check_results_reads_the_verdict(self) -> None:
         self.assertFalse(sandbox_vm.check_results(self.base, "verify")[0])

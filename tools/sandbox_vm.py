@@ -113,7 +113,9 @@ def prepare(
         raise SystemExit("the VM folder must be on a local disk (Windows Sandbox cannot mount shares)")
     base = base.resolve()
     if str(base).startswith(str(project_root.resolve())):
-        raise SystemExit("the VM folder must be on a local disk and outside the project (Windows Sandbox cannot mount shares)")
+        raise SystemExit(
+            "the VM folder must be on a local disk and outside the project (Windows Sandbox cannot mount shares)"
+        )
     python = python or python_home()
     proj, results, inbox = base / "project", base / "results", base / "inbox"
     for d in (proj, results, inbox):
@@ -167,7 +169,9 @@ def check_results(results: Path, mode: str) -> Tuple[bool, List[str]]:
     if not f.exists():
         return False, ["no cycle_done.json yet: run the VM first"]
     done = json.loads(f.read_text(encoding="utf-8"))
-    lines.append(f"Eric exit code {done['eric_exit_code']}, {done['files_copied_in']} file(s) in, {done['result_files']} result file(s) out")
+    lines.append(
+        f"Eric exit code {done['eric_exit_code']}, {done['files_copied_in']} file(s) in, {done['result_files']} result file(s) out"
+    )
     for n in done["files_skipped"]:
         lines.append(f"skipped (not an allowed file name): {n}")
     return True, lines
@@ -208,7 +212,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
     if args.action == "prepare":
         wsb = prepare(args.mode, base, args.inbox, args.with_demo_approvals)
-        print(f"prepared. Start it with:  python tools/sandbox_vm.py launch --mode {args.mode}\n  or double-click {wsb}")
+        print(
+            f"prepared. Start it with:  python tools/sandbox_vm.py launch --mode {args.mode}\n  or double-click {wsb}"
+        )
         return 0
     wsb = base / f"eric_{args.mode}.wsb"
     if args.action == "launch":

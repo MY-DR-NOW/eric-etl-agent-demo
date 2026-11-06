@@ -94,9 +94,7 @@ def _register(path: Path, sandbox: Path, scenario: str, verify: bool = True) -> 
     from etl.guardrails import DEMO_MANIFEST_NAME
     from tools.approve_source import DEMO_NOTE_PREFIX, approve
 
-    approve(
-        path, sandbox.resolve().parent / DEMO_MANIFEST_NAME, note=f"{DEMO_NOTE_PREFIX}: {scenario}", verify=verify
-    )
+    approve(path, sandbox.resolve().parent / DEMO_MANIFEST_NAME, note=f"{DEMO_NOTE_PREFIX}: {scenario}", verify=verify)
 
 
 def drop(sandbox: Path, scenario: str, as_of: str, source: Path = FIXTURE) -> Path:
