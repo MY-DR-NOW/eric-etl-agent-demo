@@ -1,0 +1,68 @@
+# CD: build once, promote the same artifact dev -> prod.
+# "dev" and "prod" are GitHub Environments. prod has required reviewers, so
+# the prod job waits for a human approval. Agents never approve it.
+name: cd
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - run: python -m unittest discover -s tests -t .
+      - run: python tools/scan_secrets.py
+      - name: Package
+        run: |
+          mkdir -p dist
+          zip -r "dist/etl-${GITHUB_SHA::7}.zip" etl tools README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: etl-package
+          path: dist/*.zip
+
+  deploy-dev:
+    needs: build
+    runs-on: ubuntu-22.04
+    environment: dev
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: etl-package
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/fixtures
+          path: repo
+      - name: Smoke test the packaged artifact on synthetic data
+        run: |
+          unzip -q etl-*.zip -d app
+          mkdir -p inbox && cp repo/tests/fixtures/*.txt inbox/
+          cd app && python -m etl --source-dir ../inbox --db ../smoke.db
+      # Real deploy goes here. For the on-prem Windows ETL server this is a
+      # self-hosted runner (runs-on: [self-hosted, windows, etl-dev]) copying
+      # the zip into place. Credentials come from Key Vault / environment
+      # secrets at runtime, never from this file.
+      - run: echo "deploy to dev placeholder"
+
+  deploy-prod:
+    needs: deploy-dev
+    runs-on: ubuntu-22.04
+    environment: prod # required reviewers = the human approval gate
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: etl-package
+      - run: echo "deploy to prod placeholder (same artifact that passed dev)"

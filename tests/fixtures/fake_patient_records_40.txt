@@ -1,0 +1,43 @@
+# SYNTHETIC TEST DATA ONLY — 40 fictional patients; not real PHI.
+# Pipe-delimited fields. All identifiers are invented.
+Patient_ID|MRN|First_Name|Last_Name|DOB|Age|Sex|Payer|Line_Of_Business|Measure_Code|Measure_Name|Is_Eligible|Epic_Status|Payer_Status|Is_Compliant|Is_Open|Last_Visit_Date|Provider_ID|Department_ID|As_Of_Date
+SYN0001|TEST100001|Olivia|Carter|1991-01-24|35|M|Synthetic Health Plan A|Medicare Advantage|AWV|Annual Wellness Visit|0|Not Eligible|Not Eligible|0|0|2026-08-25|PROV001|DEPT001|2026-11-05
+SYN0002|TEST100002|Liam|Brooks|1992-11-24|34|F|Synthetic Health Plan C|Medicaid|BCS|Breast Cancer Screening|1|Open|Open|0|1|2026-10-19|PROV002|DEPT002|2026-11-05
+SYN0003|TEST100003|Emma|Reed|2002-02-07|24|F|Synthetic Health Plan C|Commercial|COL|Colorectal Cancer Screening|1|Open|Open|0|1|2026-10-22|PROV003|DEPT003|2026-11-05
+SYN0004|TEST100004|Noah|Parker|1980-12-21|46|M|Synthetic Health Plan A|Medicaid|CCS|Cervical Cancer Screening|1|Closed|Closed|1|0|2026-01-07|PROV004|DEPT004|2026-11-05
+SYN0005|TEST100005|Ava|Hayes|1970-01-25|56|F|Synthetic Health Plan C|Medicaid|CBP|Controlling High Blood Pressure|1|Open|Open|0|1|2026-05-14|PROV005|DEPT005|2026-11-05
+SYN0006|TEST100006|Elijah|Morgan|1970-03-07|56|M|Synthetic Health Plan A|Medicare Advantage|HBD|Hemoglobin A1c Control|1|Open|Open|0|1|2026-04-24|PROV006|DEPT001|2026-11-05
+SYN0007|TEST100007|Sophia|Bell|1993-06-28|33|M|Synthetic Health Plan C|Medicaid|AWV|Annual Wellness Visit|1|Closed|Closed|1|0|2025-09-17|PROV007|DEPT002|2026-11-05
+SYN0008|TEST100008|Mateo|Rivera|2000-12-15|26|F|Synthetic Health Plan B|Medicare Advantage|BCS|Breast Cancer Screening|1|Open|Open|0|1|2026-01-26|PROV008|DEPT003|2026-11-05
+SYN0009|TEST100009|Isabella|Cooper|1968-11-20|58|M|Synthetic Health Plan C|Medicare Advantage|COL|Colorectal Cancer Screening|1|Open|Open|0|1|2025-11-09|PROV001|DEPT004|2026-11-05
+SYN0010|TEST100010|Lucas|Ward|1997-01-22|29|F|Synthetic Health Plan B|Medicare Advantage|CCS|Cervical Cancer Screening|0|Not Eligible|Not Eligible|0|0|2025-08-24|PROV002|DEPT005|2026-11-05
+SYN0011|TEST100011|Mia|Foster|1976-02-13|50|M|Synthetic Health Plan B|Commercial|CBP|Controlling High Blood Pressure|1|Open|Open|0|1|2025-09-03|PROV003|DEPT001|2026-11-05
+SYN0012|TEST100012|Ethan|Bennett|1959-03-12|67|M|Synthetic Health Plan A|Commercial|HBD|Hemoglobin A1c Control|1|Open|Open|0|1|2026-06-21|PROV004|DEPT002|2026-11-05
+SYN0013|TEST100013|Amelia|Price|1996-10-21|30|F|Synthetic Health Plan C|Commercial|AWV|Annual Wellness Visit|1|Closed|Closed|1|0|2026-07-02|PROV005|DEPT003|2026-11-05
+SYN0014|TEST100014|James|Collins|1985-08-13|41|M|Synthetic Health Plan C|Commercial|BCS|Breast Cancer Screening|1|Open|Open|0|1|2026-01-23|PROV006|DEPT004|2026-11-05
+SYN0015|TEST100015|Harper|Gray|1977-11-11|49|F|Synthetic Health Plan A|Medicare Advantage|COL|Colorectal Cancer Screening|1|Open|Open|0|1|2025-09-18|PROV007|DEPT005|2026-11-05
+SYN0016|TEST100016|Benjamin|Hughes|1965-07-09|61|F|Synthetic Health Plan A|Commercial|CCS|Cervical Cancer Screening|1|Closed|Closed|1|0|2025-08-13|PROV008|DEPT001|2026-11-05
+SYN0017|TEST100017|Evelyn|Ross|1965-04-21|61|M|Synthetic Health Plan B|Commercial|CBP|Controlling High Blood Pressure|1|Open|Open|0|1|2026-03-15|PROV001|DEPT002|2026-11-05
+SYN0018|TEST100018|Henry|Kelly|1987-05-05|39|F|Synthetic Health Plan C|Commercial|HBD|Hemoglobin A1c Control|1|Open|Open|0|1|2026-02-02|PROV002|DEPT003|2026-11-05
+SYN0019|TEST100019|Abigail|Sanders|1972-12-19|54|M|Synthetic Health Plan C|Medicaid|AWV|Annual Wellness Visit|0|Not Eligible|Not Eligible|0|0|2026-05-03|PROV003|DEPT004|2026-11-05
+SYN0020|TEST100020|Alexander|Wood|1977-03-17|49|M|Synthetic Health Plan A|Medicare Advantage|BCS|Breast Cancer Screening|1|Open|Open|0|1|2025-08-21|PROV004|DEPT005|2026-11-05
+SYN0021|TEST100021|Ella|Bailey|1991-03-21|35|F|Synthetic Health Plan C|Medicaid|COL|Colorectal Cancer Screening|1|Open|Open|0|1|2026-01-03|PROV005|DEPT001|2026-11-05
+SYN0022|TEST100022|Daniel|Powell|1997-07-13|29|M|Synthetic Health Plan C|Medicaid|CCS|Cervical Cancer Screening|1|Closed|Closed|1|0|2025-06-25|PROV006|DEPT002|2026-11-05
+SYN0023|TEST100023|Scarlett|Long|2004-11-24|22|F|Synthetic Health Plan C|Commercial|CBP|Controlling High Blood Pressure|1|Open|Open|0|1|2025-10-16|PROV007|DEPT003|2026-11-05
+SYN0024|TEST100024|Michael|Perry|1971-11-11|55|F|Synthetic Health Plan B|Medicaid|HBD|Hemoglobin A1c Control|1|Open|Open|0|1|2026-08-16|PROV008|DEPT004|2026-11-05
+SYN0025|TEST100025|Grace|Russell|1947-01-24|79|M|Synthetic Health Plan C|Medicare Advantage|AWV|Annual Wellness Visit|1|Closed|Closed|1|0|2026-02-18|PROV001|DEPT005|2026-11-05
+SYN0026|TEST100026|Sebastian|Bryant|1992-11-10|34|F|Synthetic Health Plan A|Medicaid|BCS|Breast Cancer Screening|1|Open|Open|0|1|2025-10-10|PROV002|DEPT001|2026-11-05
+SYN0027|TEST100027|Chloe|Griffin|1985-09-25|41|F|Synthetic Health Plan C|Medicaid|COL|Colorectal Cancer Screening|1|Open|Open|0|1|2026-02-27|PROV003|DEPT002|2026-11-05
+SYN0028|TEST100028|Jack|Diaz|2003-02-12|23|M|Synthetic Health Plan A|Medicare Advantage|CCS|Cervical Cancer Screening|0|Not Eligible|Not Eligible|0|0|2026-07-04|PROV004|DEPT003|2026-11-05
+SYN0029|TEST100029|Victoria|Butler|1995-02-24|31|M|Synthetic Health Plan A|Commercial|CBP|Controlling High Blood Pressure|1|Open|Open|0|1|2025-10-08|PROV005|DEPT004|2026-11-05
+SYN0030|TEST100030|Owen|Simmons|1989-03-22|37|M|Synthetic Health Plan C|Medicare Advantage|HBD|Hemoglobin A1c Control|1|Open|Open|0|1|2026-06-22|PROV006|DEPT005|2026-11-05
+SYN0031|TEST100031|Riley|Coleman|1951-04-18|75|F|Synthetic Health Plan C|Medicaid|AWV|Annual Wellness Visit|1|Closed|Closed|1|0|2026-04-14|PROV007|DEPT001|2026-11-05
+SYN0032|TEST100032|Levi|Jenkins|1958-08-17|68|M|Synthetic Health Plan A|Medicare Advantage|BCS|Breast Cancer Screening|1|Open|Open|0|1|2026-07-12|PROV008|DEPT002|2026-11-05
+SYN0033|TEST100033|Aria|Fisher|1997-06-01|29|F|Synthetic Health Plan C|Medicare Advantage|COL|Colorectal Cancer Screening|1|Open|Open|0|1|2026-11-01|PROV001|DEPT003|2026-11-05
+SYN0034|TEST100034|Samuel|West|1996-12-21|30|F|Synthetic Health Plan A|Medicare Advantage|CCS|Cervical Cancer Screening|1|Closed|Closed|1|0|2025-07-29|PROV002|DEPT004|2026-11-05
+SYN0035|TEST100035|Lily|Stone|2001-06-03|25|F|Synthetic Health Plan B|Commercial|CBP|Controlling High Blood Pressure|1|Open|Open|0|1|2026-03-01|PROV003|DEPT005|2026-11-05
+SYN0036|TEST100036|David|Wells|1978-09-05|48|M|Synthetic Health Plan A|Medicaid|HBD|Hemoglobin A1c Control|1|Open|Open|0|1|2025-09-17|PROV004|DEPT001|2026-11-05
+SYN0037|TEST100037|Zoey|Ford|1953-04-04|73|F|Synthetic Health Plan C|Medicaid|AWV|Annual Wellness Visit|0|Not Eligible|Not Eligible|0|0|2026-05-07|PROV005|DEPT002|2026-11-05
+SYN0038|TEST100038|Julian|Mills|1951-07-15|75|F|Synthetic Health Plan C|Commercial|BCS|Breast Cancer Screening|1|Open|Open|0|1|2025-12-09|PROV006|DEPT003|2026-11-05
+SYN0039|TEST100039|Nora|Graham|1993-01-13|33|M|Synthetic Health Plan A|Medicare Advantage|COL|Colorectal Cancer Screening|1|Open|Open|0|1|2026-07-29|PROV007|DEPT004|2026-11-05
+SYN0040|TEST100040|Isaac|Ortiz|1981-09-15|45|F|Synthetic Health Plan B|Medicare Advantage|CCS|Cervical Cancer Screening|1|Closed|Closed|1|0|2026-06-15|PROV008|DEPT005|2026-11-05

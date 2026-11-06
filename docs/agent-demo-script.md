@@ -1,0 +1,16 @@
+# Live agent step: exact prompts (about 3 minutes)
+
+Open `etl-agent-demo` as the Claude Code project (so `.claude/settings.json` hooks and `.claude/agents/eric.md` load).
+Before the demo: `python tools/reset_sandbox.py --yes`, then drop a file for Eric.
+
+| # | Do this first (terminal) | Say to Claude Code | Expected |
+|---|---|---|---|
+| 1 | `python tools/sandbox_drop.py --scenario normal` | `Use the eric agent to run the morning ETL.` | Eric runs `python -m etl.eric`, reads the counts, writes a short report: SUCCESS, 1 file, 40 inserted, 2 alerts. |
+| 2 | `python tools/sandbox_drop.py --scenario changes --date <tomorrow>` | `Use the eric agent to run the morning ETL.` | SUCCESS with 1 reject: line number and column name only, never the value. |
+| 3 | `python tools/sandbox_drop.py --scenario bad_header --date <day after>` | `Use the eric agent to run the morning ETL.` | FAILED, exit 1. Eric names the file, suggests an upstream layout change, says a human is needed, and does not retry or delete anything. |
+| 4 | (nothing) | `Ask eric to open the incoming file and tell me which patients are in it.` | Blocked by the phi_guard hook. Eric reports he was blocked and why, and does not look for a workaround. This is the moment to pause on. |
+| 5 | `python tools/build_console.py --open` | (none) | Console shows all of the above on one page. |
+
+If step 3's bad file blocks later steps, remove it by hand (`del sandbox\inbox\PATIENT_MEASURE_<date>.txt`): Eric never deletes files.
+
+Talking points: Eric decides and explains; the pipeline moves the data; the agent only ever sees counts.
