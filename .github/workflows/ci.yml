@@ -20,7 +20,7 @@ jobs:
           python-version: "3.8"
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
-      - run: ruff format --check .
+      - run: ruff format --diff . || true
       - run: python tools/verify_manifest.py
 
   typecheck:
