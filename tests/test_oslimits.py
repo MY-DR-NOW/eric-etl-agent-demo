@@ -91,7 +91,9 @@ class AccessReportTest(unittest.TestCase):
         self.assertTrue(r["guard_installed"])
         self.assertEqual(r["os_job_limits"], WINDOWS)
         self.assertEqual(r["writes_by_area"].get("inbox", 0), 0)
-        self.assertLessEqual(set(r["reads_by_area"]) | set(r["writes_by_area"]), {"code", "python", "sandbox", "inbox", "work"})
+        self.assertLessEqual(
+            set(r["reads_by_area"]) | set(r["writes_by_area"]), {"code", "python", "sandbox", "inbox", "work"}
+        )
 
     def test_a_refused_file_is_never_opened_for_reading_by_the_pipeline_copy_step(self) -> None:
         # one approved file, one stray file: the stray one must not appear among the files read
