@@ -39,6 +39,12 @@ class VerifyManifestTest(unittest.TestCase):
     def test_the_real_committed_list_is_sound(self) -> None:
         self.assertEqual(verify(ROOT / "approved_sources.json", [ROOT / "synthetic_data", ROOT / "tests" / "fixtures"]), [])
 
+    def test_git_keeps_approved_data_files_byte_for_byte(self) -> None:
+        # Fingerprints are over raw bytes; a line-ending rewrite by git would break every approval on other machines.
+        attrs = (ROOT / ".gitattributes").read_text(encoding="utf-8")
+        self.assertIn("synthetic_data/*.txt -text", attrs)
+        self.assertIn("tests/fixtures/*.txt -text", attrs)
+
     def test_a_sound_list_has_no_problems(self) -> None:
         self.assertEqual(self.problems(), [])
 

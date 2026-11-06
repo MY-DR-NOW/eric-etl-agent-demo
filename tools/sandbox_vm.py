@@ -108,8 +108,11 @@ def prepare(
     project_root: Path = ROOT,
 ) -> Path:
     """Build the private copy of the project and the .wsb file. Returns the .wsb path."""
-    base = (base or default_base()).resolve()
-    if is_unc(base) or str(base).startswith(str(project_root.resolve())):
+    base = base or default_base()
+    if is_unc(base):  # test before resolve(): on other systems a share path would be rewritten into a local one
+        raise SystemExit("the VM folder must be on a local disk (Windows Sandbox cannot mount shares)")
+    base = base.resolve()
+    if str(base).startswith(str(project_root.resolve())):
         raise SystemExit("the VM folder must be on a local disk and outside the project (Windows Sandbox cannot mount shares)")
     python = python or python_home()
     proj, results, inbox = base / "project", base / "results", base / "inbox"
