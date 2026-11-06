@@ -44,6 +44,8 @@ from etl.guardrails import (
 )
 from etl.oslimits import apply_job_limits
 from etl.pipeline import Config, RunSummary, _dry_run, _now, _sha256, run_pipeline
+from etl.runlock import acquire as acquire_lock
+from etl.runlock import release as release_lock
 
 LOG = logging.getLogger("etl.eric")
 MAX_REJECTS_REPORTED = 20
@@ -287,6 +289,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     manifest_path = args.approved_manifest or (args.sandbox.resolve().parent / "approved_sources.json")
     approved = load_approvals(manifest_path)  # read before the runtime guard closes the door on other folders
     Sandbox(args.sandbox).ensure()
+    lock = args.sandbox / "eric.lock"
+    if not acquire_lock(lock):  # before the runtime guard, like every other read of the outside world
+        print(json.dumps({"status": "LOCKED", "message": "another Eric cycle is running; nothing was done"}))
+        return 4
+    try:
+        return _run(args, approved)
+    finally:
+        release_lock(lock)
+
+
+def _run(args: argparse.Namespace, approved: Optional[Dict[str, Dict[str, Any]]]) -> int:
     root = Path(__file__).resolve().parent.parent
     job_limits = apply_job_limits()  # Windows enforces: no child processes, capped memory (before ctypes is blocked)
     install_runtime_guard([root / "etl", root / "tools"], args.sandbox, LOG)  # cannot be undone in this process

@@ -388,6 +388,16 @@ def process_file(
         result.status = "FAILED"
         result.message = f"database error: {type(exc).__name__}: {exc}"
         LOG.error("%s: %s", name, result.message)
+        if stg_conn is not None:
+            # STG is written first and cannot share PROD's transaction. PROD rolled back, so take this
+            # file's rows out of STG as well; otherwise the next attempt would stage the same rows twice.
+            try:
+                with stg_conn:
+                    stg_conn.execute(
+                        "DELETE FROM stg_patient_measure WHERE source_file = ? AND run_id = ?", (name, run_id)
+                    )
+            except sqlite3.Error:
+                LOG.error("%s: could not remove the staged rows after the failure", name)
         _record_failure(conn, run_id, file_hash, result, parsed.rejects)
         return result
 
