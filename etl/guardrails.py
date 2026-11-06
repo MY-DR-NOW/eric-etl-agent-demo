@@ -327,7 +327,8 @@ def install_runtime_guard(code_dirs: Sequence[Path], sandbox: Path, log: Any = N
                 if isinstance(a, (str, bytes, os.PathLike)):
                     check_path(a, writing)
         elif event == "sqlite3.connect":
-            if args and str(args[0]) != ":memory:":
+            target = os.fsdecode(args[0]) if args and isinstance(args[0], bytes) else (str(args[0]) if args else "")
+            if args and target != ":memory:":  # some Python versions pass the name as bytes
                 p = _norm(args[0])
                 if p is None or not _under(p, sb):
                     deny("databases must live inside the sandbox")
