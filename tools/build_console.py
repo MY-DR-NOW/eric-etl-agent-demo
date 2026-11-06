@@ -227,7 +227,7 @@ def build_html(sandbox: Path) -> str:
 <div><span class="badge">SANDBOX</span> <span class="badge">SYNTHETIC DATA</span></div></header>
 <div class="grid tiles">{tiles}</div>
 <div class="card"><h2>Cycle history</h2>{timeline}</div>
-<div class="card"><h2>Most recent cycle with files ({esc(mst(str(shown.get('started_at', '')))) if shown else '-'} MST)</h2>{detail}</div>
+<div class="card"><h2>Most recent cycle with files ({esc(mst(str(shown.get("started_at", "")))) if shown else "-"} MST)</h2>{detail}</div>
 <div class="grid two">
 <div class="card"><h2>Alerts Eric sent (newest first)</h2>{alert_html}
 <p class="note">Sandbox delivery is a file outbox. Email or Teams plugs in at the same point.</p></div>
