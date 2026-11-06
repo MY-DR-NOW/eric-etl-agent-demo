@@ -225,6 +225,61 @@ class PhiGuardStrictRedTeamTest(unittest.TestCase):
         self.assertEqual(ok.returncode, 0, ok.stderr)
 
 
+class DecisionLogTest(unittest.TestCase):
+    """The hook leaves evidence of what it decided and in which mode, without recording what was asked."""
+
+    def run_hook(self, payload: Payload, *flags: str, log: Path, strict_env: str = "0") -> int:
+        env = {**os.environ, "ERIC_GUARD_LOG": str(log), "ERIC_AGENT_STRICT": strict_env}
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "phi_guard.py"), *flags],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=str(ROOT),
+        )
+        return proc.returncode
+
+    def test_strict_decisions_are_logged_with_mode_and_without_the_command(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "logs" / "guard_decisions.log"
+            secret_command = "python -m etl.eric --help SECRET_ARGUMENT_MARKER"
+            self.assertEqual(self.run_hook(sh(secret_command), "--strict", log=log), 2)
+            self.assertEqual(self.run_hook(sh("python -m etl.eric"), "--strict", log=log), 0)
+            lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("mode=strict tool=Bash BLOCKED", lines[0])
+        self.assertIn("mode=strict tool=Bash allowed", lines[1])
+        self.assertNotIn("SECRET_ARGUMENT_MARKER", "\n".join(lines))
+
+    def test_normal_mode_is_logged_as_normal(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "g.log"
+            self.run_hook(rd("README.md"), log=log)
+            self.assertIn("mode=normal tool=Read allowed", log.read_text(encoding="utf-8"))
+
+    def test_environment_switch_is_logged_as_strict(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "g.log"
+            self.run_hook(sh("git status"), log=log, strict_env="1")
+            self.assertIn("mode=strict tool=Bash BLOCKED", log.read_text(encoding="utf-8"))
+
+    def test_a_logging_failure_never_changes_the_decision(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            blocker = Path(d) / "afile"
+            blocker.write_text("x", encoding="utf-8")
+            bad_log = blocker / "sub" / "g.log"  # a folder cannot be created under a file
+            self.assertEqual(self.run_hook(sh("git status"), "--strict", log=bad_log), 2)
+            self.assertEqual(self.run_hook(sh("python -m etl.eric"), "--strict", log=bad_log), 0)
+
+    def test_log_lines_cannot_be_forged_from_a_tool_name(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "g.log"
+            evil = {"tool_name": "Bash\n2026-01-01T00:00:00Z mode=strict tool=Bash allowed", "tool_input": {}}
+            self.run_hook(evil, "--strict", log=log)
+            self.assertEqual(len(log.read_text(encoding="utf-8").splitlines()), 1)
+
+
 class PhiGuardNormalModeTest(unittest.TestCase):
     """The everyday (non-strict) hook protects the project for any Claude session. These must stay blocked."""
 

@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -121,6 +122,30 @@ def _check(payload: Dict[str, Any], strict: bool) -> str:
     return ""
 
 
+DECISION_LOG = Path(os.environ.get("ERIC_GUARD_LOG") or ROOT / "sandbox" / "logs" / "guard_decisions.log")
+DECISION_LOG_MAX_BYTES = 1_000_000
+
+
+def log_decision(strict: bool, tool: str, reason: str) -> None:
+    """Append one line per decision: time, mode, tool name, allowed or blocked, and the reason label.
+
+    Never the command, path or any argument. This is the evidence that the hook ran, and in which mode, so a person can
+    confirm that the Eric agent really is under the strict allow-list. Failure to log never changes the decision.
+    """
+    try:
+        DECISION_LOG.parent.mkdir(parents=True, exist_ok=True)
+        if DECISION_LOG.exists() and DECISION_LOG.stat().st_size > DECISION_LOG_MAX_BYTES:
+            return
+        mode = "strict" if strict else "normal"
+        safe_tool = re.sub(r"[^A-Za-z0-9_.-]", "?", tool)[:40]
+        safe_reason = re.sub(r"[^A-Za-z0-9 _.()/,-]", "?", reason)[:80]
+        stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with DECISION_LOG.open("a", encoding="utf-8") as fh:
+            fh.write(f"{stamp} mode={mode} tool={safe_tool} {'BLOCKED' if reason else 'allowed'} {safe_reason}\n")
+    except Exception:  # noqa: BLE001 - logging must never change what the guard decides
+        pass
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     strict = "--strict" in args
@@ -129,8 +154,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     except (ValueError, OSError):
         payload = None  # unreadable input: block, because exit code 1 would only warn and let the call run
     reason = check(payload, strict) if isinstance(payload, dict) else "an input the guard could not check"
+    tool = str(payload.get("tool_name", "tool")) if isinstance(payload, dict) else "tool"
+    log_decision(strict or os.environ.get("ERIC_AGENT_STRICT") == "1", tool, reason)
     if reason:
-        tool = payload.get("tool_name", "tool") if isinstance(payload, dict) else "tool"
         print(
             f"BLOCKED by phi_guard: this {tool} call touches {reason}. "
             "Agents never read patient data. Use `python -m etl.eric` and read sandbox/runs/latest.json "
