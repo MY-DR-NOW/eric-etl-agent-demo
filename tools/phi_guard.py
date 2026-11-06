@@ -71,6 +71,9 @@ def check_strict(payload: Dict[str, Any]) -> str:
     """Allow-list for the Eric agent: one command, and read-only access to counts-only outputs. '' if allowed."""
     tool = payload.get("tool_name")
     tool_input = payload.get("tool_input") or {}
+    if tool == "SubagentHandback":
+        # How a sub-agent returns its written reply to the main session. It reads no file and runs no command.
+        return ""
     if tool not in STRICT_TOOLS:
         return f"a tool ({tool}) that the Eric agent may not use"
     if any(".." in re.split(r"[\/]+", t) for t in _strings(tool_input)):

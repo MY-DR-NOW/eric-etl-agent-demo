@@ -147,6 +147,7 @@ STRICT_MUST_ALLOW: List[Tuple[str, Payload]] = [
     ("glob alerts", glob("sandbox/alerts/outbox/*.txt")),
     ("grep alerts", grep("RUN_FAILED", "sandbox/alerts/outbox")),
     ("grep runs", grep("status", "sandbox/runs")),
+    ("hand the reply back to the main session", {"tool_name": "SubagentHandback", "tool_input": {"message": "done"}}),
 ]
 
 
@@ -163,6 +164,15 @@ class PhiGuardStrictRedTeamTest(unittest.TestCase):
     def test_everything_eric_needs_is_allowed_in_strict_mode(self) -> None:
         refused = [(name, phi_guard.check(p)) for name, p in STRICT_MUST_ALLOW if phi_guard.check(p)]
         self.assertEqual(refused, [], "strict mode is too tight: %s" % refused)
+
+    def test_handing_back_a_reply_is_allowed_but_gives_no_access_to_anything_else(self) -> None:
+        handback = {
+            "tool_name": "SubagentHandback",
+            "tool_input": {"message": "sandbox/inbox ../x python -m etl.eric --help"},
+        }
+        self.assertEqual(phi_guard.check(handback), "")
+        for other in ("SubagentHandbackX", "subagenthandback", "Handback", "SendMessage", "Agent", "ToolSearch"):
+            self.assertTrue(phi_guard.check({"tool_name": other, "tool_input": {}}), other)
 
     def test_a_dotdot_anywhere_in_any_argument_is_blocked(self) -> None:
         for key in ("file_path", "path", "pattern", "glob"):
