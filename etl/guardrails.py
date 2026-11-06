@@ -1,0 +1,258 @@
+"""Guardrails for demo mode: only synthetic patient files are ever read.
+
+Three layers, all deterministic Python (no AI judgement involved):
+
+1. File allowlist (`select_inbox_files`): only top-level, regular, non-symlink files named
+   PATIENT_MEASURE_<something>.txt under a size cap are even considered. Anything else in the
+   inbox is reported by NAME and never opened.
+2. Synthetic-data gate (`check_synthetic`): a file must carry a "# SYNTHETIC TEST DATA" marker and
+   every row must look synthetic (Patient_ID SYN####, MRN TEST####, Payer starting "Synthetic").
+   One row that does not => the whole file is REFUSED before anything is copied or loaded.
+   Violations name a line number and a column, never a value.
+3. Runtime confinement (`install_runtime_guard`): a Python audit hook that cannot be removed once
+   installed. For the rest of the process it blocks reading or writing any file outside the
+   code folders, the Python install and the sandbox; blocks the inbox from being modified; allows
+   only allowlisted file names inside the inbox and the work area; and blocks network access,
+   subprocesses and native-library loading.
+
+These raise the bar for accidents and for code defects. They are not an operating-system sandbox:
+for a hard guarantee also run the demo under a dedicated low-privilege Windows account or container.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+ALLOWED_NAME = re.compile(r"^PATIENT_MEASURE_[A-Za-z0-9_]+\.txt$")
+MAX_FILE_BYTES = 5 * 1024 * 1024
+MARKER = re.compile(r"(?i)^#\s*SYNTHETIC TEST DATA")
+MARKER_SEARCH_LINES = 10
+MAX_VIOLATIONS = 20
+
+# column -> pattern the value must match to count as synthetic
+SYNTHETIC_RULES: Dict[str, "re.Pattern[str]"] = {
+    "Patient_ID": re.compile(r"^SYN\d{4,}$"),
+    "MRN": re.compile(r"^TEST\d+$"),
+    "Payer": re.compile(r"^Synthetic\b"),
+}
+
+
+class GuardViolation(PermissionError):
+    """Raised by the runtime guard when the process tries something it must not."""
+
+
+# ------------------------------------------------------------------ layer 1
+def select_inbox_files(inbox: Path) -> Tuple[List[Path], List[Tuple[str, str]]]:
+    """Return (accepted files, [(name, reason)] ignored). Decides by name and metadata; never opens a file."""
+    accepted: List[Path] = []
+    ignored: List[Tuple[str, str]] = []
+    if not inbox.is_dir():
+        raise FileNotFoundError(f"source folder not found: {inbox}")
+    for p in sorted(inbox.iterdir(), key=lambda q: q.name):
+        if p.is_symlink():
+            ignored.append((p.name, "symbolic links are not allowed"))
+        elif p.is_dir():
+            ignored.append((p.name, "sub-folders are not read"))
+        elif not ALLOWED_NAME.match(p.name):
+            ignored.append((p.name, "file name is not PATIENT_MEASURE_<name>.txt"))
+        elif p.stat().st_size > MAX_FILE_BYTES:
+            ignored.append((p.name, f"file is larger than the {MAX_FILE_BYTES // (1024 * 1024)} MB demo limit"))
+        else:
+            accepted.append(p)
+    return accepted, ignored
+
+
+# ------------------------------------------------------------------ layer 1b: approved sources
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def load_manifest(path: Path) -> Dict[str, Dict[str, Any]]:
+    """Approved-sources list as {sha256: entry}. A missing or unreadable list means nothing is approved."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {e["sha256"]: e for e in data.get("files", []) if isinstance(e, dict) and "sha256" in e}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+# ------------------------------------------------------------------ layer 2
+def check_synthetic(path: Path) -> List[Tuple[int, str, str]]:
+    """Return [(line_no, column, reason)]; an empty list means every checked row looks synthetic.
+
+    line_no 0 means a file-level problem. Reasons never contain a field value.
+    """
+    violations: List[Tuple[int, str, str]] = []
+    header: Optional[List[str]] = None
+    marker_seen = False
+    idx: Dict[str, int] = {}
+    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as fh:
+        for line_no, raw in enumerate(fh, start=1):
+            line = raw.rstrip("\r\n").replace("\x00", "")
+            if not line.strip():
+                continue
+            if line.lstrip().startswith("#"):
+                if line_no <= MARKER_SEARCH_LINES and MARKER.match(line.strip()):
+                    marker_seen = True
+                continue
+            fields = line.split("|")
+            if header is None:
+                header = [f.strip() for f in fields]
+                lowered = {h.lower(): i for i, h in enumerate(header)}
+                missing = [c for c in SYNTHETIC_RULES if c.lower() not in lowered]
+                if missing:
+                    violations.append((0, ",".join(missing), "column needed to verify synthetic data is missing"))
+                    break
+                idx = {c: lowered[c.lower()] for c in SYNTHETIC_RULES}
+                continue
+            for col, pattern in SYNTHETIC_RULES.items():
+                i = idx[col]
+                value = fields[i].strip() if i < len(fields) else ""
+                if not pattern.match(value):
+                    violations.append((line_no, col, "does not look synthetic"))
+                    break  # one reason per row is enough
+            if len(violations) >= MAX_VIOLATIONS:
+                break
+    if not marker_seen:
+        violations.insert(0, (0, "-", f"no '# SYNTHETIC TEST DATA' marker in the first {MARKER_SEARCH_LINES} lines"))
+    return violations
+
+
+# ------------------------------------------------------------------ layer 3
+_INSTALLED = False
+
+_NETWORK_EVENTS = {"socket.connect", "socket.bind", "socket.getaddrinfo", "socket.gethostbyname", "socket.sendto"}
+_PROCESS_EVENTS = {
+    "subprocess.Popen",
+    "os.system",
+    "os.exec",
+    "os.spawn",
+    "os.posix_spawn",
+    "os.startfile",
+    "ctypes.dlopen",
+    "ctypes.cdll",
+    "ctypes.call_function",
+}
+_PATH_EVENTS = {"os.listdir", "os.scandir", "os.remove", "os.rmdir", "os.mkdir", "os.rename"}
+_NULL_DEVICES = {"nul", "/dev/null", "con"}
+_WRITE_FLAGS = (
+    getattr(os, "O_WRONLY", 0)
+    | getattr(os, "O_RDWR", 0)
+    | getattr(os, "O_APPEND", 0)
+    | getattr(os, "O_CREAT", 0)
+    | getattr(os, "O_TRUNC", 0)
+)
+
+
+def _norm(p: Any) -> Optional[str]:
+    if isinstance(p, int):
+        return None  # file descriptor, already vetted when it was opened
+    if isinstance(p, bytes):
+        p = os.fsdecode(p)
+    try:
+        return str(os.path.normcase(os.path.realpath(os.fspath(p))))
+    except (TypeError, ValueError, OSError):
+        return os.path.normcase(str(p))
+
+
+def _base(path: Any) -> str:
+    """File name as given (original case); the normalised path is lower-cased on Windows."""
+    if isinstance(path, bytes):
+        path = os.fsdecode(path)
+    return str(os.path.basename(os.fspath(path)))
+
+
+def _under(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("\\/") + os.sep)
+
+
+def install_runtime_guard(code_dirs: Sequence[Path], sandbox: Path, log: Any = None) -> None:
+    """Install the audit hook for the rest of this process. Idempotent; cannot be uninstalled."""
+    global _INSTALLED
+    if _INSTALLED:
+        return
+    sb = _norm(sandbox) or ""
+    code: List[str] = [c for c in (_norm(d) for d in code_dirs) if c]
+    prefixes: Set[str] = {n for n in (_norm(p) for p in {sys.prefix, sys.base_prefix, sys.exec_prefix}) if n}
+    try:
+        import site
+
+        usp = site.getusersitepackages()
+        if isinstance(usp, str):
+            prefixes.add(os.path.normcase(os.path.realpath(usp)))
+    except Exception:  # pragma: no cover - site customisation varies by install
+        pass
+    read_roots = list(prefixes) + code + [sb]
+
+    def deny(reason: str) -> None:
+        msg = f"runtime guard blocked: {reason}"
+        if log is not None:
+            try:
+                log.error(msg)
+            except Exception:  # pragma: no cover
+                pass
+        raise GuardViolation(msg)
+
+    def check_path(path: Any, writing: bool, is_open: bool = False) -> None:
+        p = _norm(path)
+        if p is None or os.path.basename(p) in _NULL_DEVICES:
+            return
+        name = _base(path)
+        inbox = os.path.join(sb, "inbox")
+        work = os.path.join(sb, "work")
+        if _under(p, inbox):
+            if writing:
+                deny("the inbox is read-only")
+            if is_open and not ALLOWED_NAME.match(name):
+                deny("file name is not on the allowlist")
+            return
+        if _under(p, work) and is_open and not ALLOWED_NAME.match(name):
+            deny("only allowlisted file names may be opened in the work area")
+        if writing:
+            if _under(p, sb):
+                return
+            if p.endswith(".pyc") and any(_under(p, c) for c in code):
+                return
+            deny("writes are only allowed inside the sandbox")
+        if not any(_under(p, r) for r in read_roots):
+            deny("path is outside the allowed folders")
+
+    def hook(event: str, args: Tuple[Any, ...]) -> None:
+        if event == "open":
+            path = args[0]
+            mode = args[1] if len(args) > 1 else None
+            flags = args[2] if len(args) > 2 and isinstance(args[2], int) else 0
+            writing = bool(mode and any(ch in str(mode) for ch in "wax+")) or bool(flags & _WRITE_FLAGS)
+            check_path(path, writing, is_open=True)
+        elif event == "shutil.copyfile":
+            check_path(args[0], False, is_open=True)  # source is only read
+            check_path(args[1], True, is_open=True)
+        elif event == "os.mkdir" and args and isinstance(args[0], (str, bytes, os.PathLike)) and os.path.isdir(args[0]):
+            return  # creating a folder that already exists changes nothing
+        elif event in _PATH_EVENTS:
+            writing = event not in ("os.listdir", "os.scandir")
+            for a in args[:2]:
+                if isinstance(a, (str, bytes, os.PathLike)):
+                    check_path(a, writing)
+        elif event == "sqlite3.connect":
+            if args and str(args[0]) != ":memory:":
+                p = _norm(args[0])
+                if p is None or not _under(p, sb):
+                    deny("databases must live inside the sandbox")
+        elif event in _NETWORK_EVENTS:
+            deny("network access is not allowed in demo mode")
+        elif event in _PROCESS_EVENTS or event.startswith("ctypes."):
+            deny("starting processes or loading native code is not allowed in demo mode")
+
+    sys.addaudithook(hook)
+    _INSTALLED = True

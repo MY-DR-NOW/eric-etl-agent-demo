@@ -1,0 +1,49 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git add -A*)",
+      "Bash(git add .*)",
+      "Bash(git add --all*)",
+      "Bash(git stash*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(git push origin main*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh repo edit*--visibility*)",
+      "Bash(sqlite3*)",
+      "Bash(sqlcmd*)",
+      "Read(./.env)",
+      "Read(./config/config.json)",
+      "Read(./sandbox/inbox/**)",
+      "Read(./sandbox/work/**)",
+      "Read(./sandbox/*.db)",
+      "Read(./data/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python tools/phi_guard.py"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python tools/scan_secrets.py --hook"
+          }
+        ]
+      }
+    ]
+  }
+}
