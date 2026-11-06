@@ -1,7 +1,7 @@
 """Deliver Eric's outbox alerts.
 
-    python tools/deliver_alerts.py --spool PATH     # copy alerts to a folder (local stand-in for email / Teams)
-    python tools/deliver_alerts.py                  # real sender: refuses until a credential is wired in (exit 1)
+python tools/deliver_alerts.py --spool PATH     # copy alerts to a folder (local stand-in for email / Teams)
+python tools/deliver_alerts.py                  # real sender: refuses until a credential is wired in (exit 1)
 """
 
 from __future__ import annotations

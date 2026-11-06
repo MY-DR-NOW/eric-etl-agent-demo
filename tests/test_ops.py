@@ -15,7 +15,8 @@ from etl.delivery import NotConfigured, SendFailed, SpoolSender, deliver_outbox
 from tools import housekeeping
 
 ROOT = Path(__file__).resolve().parent.parent
-SSN_TEXT = "ERIC ETL - alert\n\nmessage: " + "123" + "-45-" + "6789" + "\n"  # built in pieces so the repo scan stays clean
+# Built in pieces so the repo secret scan stays clean.
+SSN_TEXT = "ERIC ETL - alert\n\nmessage: " + "123" + "-45-" + "6789" + "\n"
 
 
 def age(path: Path, days: float) -> None:
