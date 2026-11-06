@@ -108,6 +108,8 @@ def _check(payload: Dict[str, Any], strict: bool) -> str:
         # An allow-list: what it permits needs no further checking, everything else is blocked.
         return check_strict(payload)
     tool_input = payload.get("tool_input") or {}
+    if payload.get("tool_name") == "SubagentHandback":
+        return ""  # a written reply: words like ".db" in it must not block it, and it reaches no file or command
     command = str(tool_input.get("command", "")).strip()
     if command in ALLOWED_COMMANDS:
         return ""

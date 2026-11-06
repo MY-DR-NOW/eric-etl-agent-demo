@@ -319,6 +319,17 @@ class PhiGuardNormalModeTest(unittest.TestCase):
                 payload = {"tool_name": tool, "tool_input": {"file_path": path}}
                 self.assertTrue(phi_guard.check(payload), (tool, path))
 
+    def test_a_written_reply_may_mention_restricted_words(self) -> None:
+        reply = {
+            "tool_name": "SubagentHandback",
+            "tool_input": {
+                "message": "I did not open sandbox/inbox or prod.db; sqlite3 and the .bak files were not used.",
+            },
+        }
+        self.assertEqual(phi_guard.check(reply), "")
+        as_bash = {"tool_name": "Bash", "tool_input": reply["tool_input"]}
+        self.assertTrue(phi_guard.check(as_bash))  # the same words are still blocked anywhere that could act on them
+
     def test_normal_work_is_not_blocked(self) -> None:
         fine = [
             rd("etl/eric.py"),
