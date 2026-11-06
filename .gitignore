@@ -1,0 +1,24 @@
+# Secrets and local config: never committed
+.env
+.env.*
+!.env.example
+config/config.json
+
+# Data: real extracts and local databases never go in git
+data/
+sandbox/
+*.db
+*.sqlite
+logs/
+
+# Agent transfer directory
+.cowork-transfer/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+dist/
