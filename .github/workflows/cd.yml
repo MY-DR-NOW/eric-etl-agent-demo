@@ -19,7 +19,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.8"
@@ -42,7 +42,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: etl-package
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: tests/fixtures
           path: repo
