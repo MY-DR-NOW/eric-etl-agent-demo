@@ -54,8 +54,7 @@ INTEGER_COLUMNS = frozenset({"Age", *FLAG_COLUMNS})
 
 _STAGING_COLS = ",\n    ".join(f"{c} TEXT" for c in COLUMNS)
 _CURATED_COLS = ",\n    ".join(
-    f"{c} {'INTEGER' if c in INTEGER_COLUMNS else 'TEXT'}"
-    f"{' NOT NULL' if c in KEY_COLUMNS or c == 'As_Of_Date' else ''}"
+    f"{c} {'INTEGER' if c in INTEGER_COLUMNS else 'TEXT'}{' NOT NULL' if c in KEY_COLUMNS or c == 'As_Of_Date' else ''}"
     for c in COLUMNS
 )
 
@@ -368,7 +367,7 @@ def process_file(
             after = conn.execute("SELECT COUNT(*) FROM patient_measure").fetchone()[0]
             conn.execute("DELETE FROM stg_patient_measure WHERE source_file = ?", (name,))
             conn.executemany(
-                "INSERT INTO etl_rejected_row (run_id, file_name, line_no, reason)" " VALUES (?, ?, ?, ?)",
+                "INSERT INTO etl_rejected_row (run_id, file_name, line_no, reason) VALUES (?, ?, ?, ?)",
                 [(run_id, name, ln, reason) for ln, reason in parsed.rejects],
             )
             result.status = "SUCCESS"
