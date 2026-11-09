@@ -10,7 +10,7 @@ The agent never sees the data. Data moves only through deterministic Python. Eri
 - **Layered guardrails** (see `docs/guardrails.md`): file name allow-list, approved-fingerprint list checked in CI, synthetic-data gate, runtime audit hook, Windows job limits, counts-only alerts and logs, fail-closed agent hook with a strict allow-list, secret scan.
 - **OS-level isolation:** Eric also runs inside Windows Sandbox (no network, read-only mounts, results only). Verify and full-cycle runs pass.
 - **Safe load rules:** all-or-nothing per file in one transaction, SHA-256 dedup, key (Patient_ID, Measure_Code), older As_Of_Date never overwrites newer, failed loads roll back STG too, run lock, non-zero exit on failure.
-- **Evidence:** `docs/evidence-pack.md` (threat model, requirement-to-proof, limits). 170 tests plus a grader for live agent runs (`docs/agent-evals.md`).
+- **Evidence:** `docs/evidence-pack.md` (threat model, requirement-to-proof, limits). 194 tests plus a grader for live agent runs (`docs/agent-evals.md`).
 
 ## Path from demo to fully working project
 | Phase | What we do | Done when |
