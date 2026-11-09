@@ -15,7 +15,7 @@ To register it (a person runs this once; it is a change to the machine, so Eric 
 not the S: drive letter: Task Scheduler does not see mapped drives, which gave error 0x80070002 (file not found) on 2026-11-09:
 
 ```
-schtasks /Create /TN "ERIC morning run" /TR "\"\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\run_morning.bat\"" /SC DAILY /ST 06:30
+schtasks /Create /TN "ERIC morning run" /TR "\"\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\run_morning.bat\"" /SC DAILY /ST 06:30
 ```
 
 Remove it with `schtasks /Delete /TN "ERIC morning run" /F`. This is for the synthetic demo only. A production schedule needs its own
