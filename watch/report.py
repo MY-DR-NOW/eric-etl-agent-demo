@@ -151,6 +151,11 @@ def template_report(p: Dict[str, Any]) -> str:
     for f in p["findings"]:
         names = ", ".join(f["tables"])
         text = _PHRASE.get(f["code"], f["code"].lower().replace("_", " "))
-        parts.append(f"{f['count']} {text}" + (f": {names}." if names else "."))
+        lead = f"{f['count']} " if f["count"] else ""
+        parts.append((lead + text).capitalize() if not lead else lead + text)
+        if names:
+            parts[-1] += f": {names}."
+        else:
+            parts[-1] += "."
     parts.append(_ACTION[p["verdict"]])
     return " ".join(parts)
