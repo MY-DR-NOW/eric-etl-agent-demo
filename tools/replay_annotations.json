@@ -1,0 +1,10 @@
+{
+  "source": "HANDOVER_2026-11-09 sections 1 and 2, typed in by hand. These are what people observed. They are not read from the event log.",
+  "days": {
+    "2026-11-05": {"gate_would_start": "07:35", "real_first_load": "09:34", "note": "real load was started by hand"},
+    "2026-11-06": {"gate_would_start": "07:52", "real_first_load": "08:03", "note": "07:20 audit alert (10 files vs 51 usual) was right; files landed 07:47-07:51"},
+    "2026-11-07": {"gate_would_start": "09:06", "real_first_load": null, "note": "Saturday; last file 09:05"},
+    "2026-11-08": {"gate_would_start": "09:04", "real_first_load": null, "note": "Sunday; last file 09:03"},
+    "2026-11-09": {"gate_would_start": "06:59", "real_first_load": "07:12", "note": "copy of the event log ends about 07:00"}
+  }
+}
