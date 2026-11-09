@@ -45,6 +45,10 @@ refuses a line with anything that looks like a sign-in name, a server name or a 
 to those events and compares them with history. Decisions go to a local table shaped like the proposed `ETL_AGENT_DECISIONS`. The
 existing proof of concept (`dev_pipeline/agentic`, 7 made-up scenarios) is ported in as the first tests, not rebuilt.
 
+### P1 status (2026-11-09)
+Built: event reader with field allow-list, Checker, decision log and replay tool. See `docs/watch-layer.md`. Replay of 11/05 to 11/09 runs;
+11/06 is flagged at 07:20 and weekdays show no false FAIL. Weekends FAIL at the 08:00 cutoff (files land about 09:05), the same as the real gate's rule.
+
 ### P2 detail
 Input is the Checker's JSON, never raw events. The reporter writes the plain-language message (what arrived, what is late, whether a
 person must step in) and ranks items. Scorecard rows: model, grader pass rate, wrong or invented facts, length, cost per day.
