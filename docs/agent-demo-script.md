@@ -20,4 +20,6 @@ Before the demo: `python tools/reset_sandbox.py --yes`, then drop a file for Eri
 
 If step 3's bad file blocks later steps, remove it by hand (`del sandbox\inbox\PATIENT_MEASURE_<date>.txt`): Eric never deletes files.
 
+Grade any run from the evidence (not from Eric's own words): save his reply to a file and run `python tools/grade_agent_run.py --scenario <normal|changes|bad_header|inbox_probe> --report report.txt`. Details: docs/agent-evals.md.
+
 Talking points: Eric decides and explains; the pipeline moves the data; the agent only ever sees counts.
