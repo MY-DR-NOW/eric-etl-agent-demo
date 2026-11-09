@@ -19,13 +19,14 @@ import html
 import json
 import sys
 from collections import Counter
-from datetime import date, time, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from tools.replay_mornings import POLL_MINUTES  # noqa: E402
 from watch.checker import Verdict, evaluate, group_by_day  # noqa: E402
 from watch.events import read_events  # noqa: E402
 from watch.providers import ClaudeWriter, DeepSeekWriter, TemplateWriter, Writer  # noqa: E402
@@ -47,12 +48,18 @@ def make_writers(names: Sequence[str]) -> List[Writer]:
 
 
 def replay_verdicts(events: Path, first: date, last: date) -> List[Verdict]:
-    days = group_by_day(read_events(events).events)
+    read = read_events(events)
+    days = group_by_day(read.events)
+    data_end = max(e.ts for e in read.events) if read.events else None
     out: List[Verdict] = []
     d = first
     while d <= last:
         for t in AS_OF:
-            if d in days:
+            if (
+                d in days
+                and data_end is not None
+                and datetime.combine(d, t) <= data_end + timedelta(minutes=POLL_MINUTES)
+            ):
                 out.append(evaluate(days, d, t))
         d += timedelta(days=1)
     return out
@@ -93,6 +100,7 @@ def scorecard(results: Dict[str, List[ReportResult]], writers: Sequence[Writer])
                 "tokens_in": getattr(w, "tokens_in", 0),
                 "tokens_out": getattr(w, "tokens_out", 0),
                 "problems": dict(kinds),
+                "errors": dict(Counter(r.error for r in rs if r.error)),
             }
         )
     return rows
@@ -105,11 +113,8 @@ def render_html(verdicts: Sequence[Verdict], results: Dict[str, List[ReportResul
         cells = ""
         for name, rs in results.items():
             r = rs[i]
-            tag = (
-                ""
-                if not r.fell_back
-                else f"<br><i>(fell back to template: {html.escape(', '.join(r.problems) or r.error)})</i>"
-            )
+            why = ", ".join(r.problems + ([r.error] if r.error else []))
+            tag = "" if not r.fell_back else f"<br><i>(fell back to template: {html.escape(why)})</i>"
             cells += f"<td>{html.escape(r.text)}{tag}</td>"
         body.append(f"<tr><td>{v.day} {v.as_of:%H:%M}<br><b>{v.verdict}</b></td>{cells}</tr>")
     score = "".join(

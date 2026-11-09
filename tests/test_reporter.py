@@ -77,6 +77,11 @@ class GraderTest(unittest.TestCase):
             p = build_payload(v)
             self.assertEqual(grade_report(template_report(p), p), [], template_report(p))
 
+    def test_template_does_not_print_a_zero_count_for_findings_without_tables(self) -> None:
+        text = template_report(payload_for(2))
+        self.assertNotIn("0 arrivals", text)
+        self.assertIn("Arrivals are behind the usual pace.", text)
+
     def test_invented_number_name_and_link_are_caught(self) -> None:
         p = payload_for(3)
         good = template_report(p)
