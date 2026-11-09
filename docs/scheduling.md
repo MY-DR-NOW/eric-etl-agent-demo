@@ -11,10 +11,11 @@ folder), then housekeeping (deletes run summaries and alerts older than 30 days,
 | 3 | The cycle crashed |
 | 4 | Another Eric run is active (lock held); nothing was done |
 
-To register it (a person runs this once; it is a change to the machine, so Eric and Claude do not do it):
+To register it (a person runs this once; it is a change to the machine, so Eric and Claude do not do it). Use the full network path,
+not the S: drive letter: Task Scheduler does not see mapped drives, which gave error 0x80070002 (file not found) on 2026-11-09:
 
 ```
-schtasks /Create /TN "ERIC morning run" /TR "\"S:\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\run_morning.bat\"" /SC DAILY /ST 06:30
+schtasks /Create /TN "ERIC morning run" /TR "\"\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\run_morning.bat\"" /SC DAILY /ST 06:30
 ```
 
 Remove it with `schtasks /Delete /TN "ERIC morning run" /F`. This is for the synthetic demo only. A production schedule needs its own
