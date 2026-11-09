@@ -79,7 +79,7 @@ def _number(value: Any, name: str) -> Optional[int]:
 def _text(value: Any, pattern: "re.Pattern[str]", name: str) -> str:
     if not isinstance(value, str) or not pattern.match(value):
         raise _Refuse("bad_" + name)
-    return int(value)
+    return value
 
 
 def parse_event(obj: Any) -> Event:
