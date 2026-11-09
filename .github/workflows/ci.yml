@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: "3.8"
       - run: pip install -r requirements-dev.txt
-      - run: mypy etl tools
+      - run: mypy etl tools watch
 
   test:
     runs-on: ubuntu-22.04

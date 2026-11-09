@@ -54,6 +54,10 @@ Input is the Checker's JSON, never raw events. The reporter writes the plain-lan
 person must step in) and ranks items. Scorecard rows: model, grader pass rate, wrong or invented facts, length, cost per day.
 DeepSeek and Claude are scored by the same deterministic grader; no model judges another.
 
+### P2 status (2026-11-09)
+Built offline: payload allow-list, writers (template, DeepSeek, Claude), grader, fallback, payload log, scorecard tool. See `docs/reporter.md`.
+Live runs of DeepSeek and Claude wait for the keys and the DeepSeek model name.
+
 ### P3 detail
 Playbook (from the design): wait and re-poll, defer, quarantine, retry with fewer workers, mark stale run, skip table, escalate.
 Nothing else is accepted, and "Checker says PASS" is the only way a stage passes. Approval is a one-line reply that is logged.
@@ -71,7 +75,7 @@ message. Their gate and audit mails are the reference. This produces the real-wo
 
 | Decision | Who | Needed by |
 |---|---|---|
-| Written scope of the DeepSeek approval (metadata only? synthetic only?) | IT and Data team | Nov 12 |
+| Written scope of the DeepSeek approval | IT and Data team | DONE 2026-11-09: Amaan states DeepSeek is fully approved for any purpose (written confirmation not seen by Eric). Eric still sends metadata only; that is a design rule, not an approval question |
 | Read-only copy of the audit event log for Eric, and confirmation it holds no sign-in or server names | Amaan, Vaibhavi | Nov 12 |
 | Who reviews Eric for compliance | IT and Data team | Nov 16 |
 | Model name and endpoint to use for DeepSeek | Amaan | Nov 16 |

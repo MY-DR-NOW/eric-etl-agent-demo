@@ -47,5 +47,5 @@ handover note) and `sandbox/replay/decisions.db`. Times after the end of the cop
 - Size flags come from a few tables whose size varies a lot day to day. They are ANOMALY, never FAIL.
 
 ## Limits
-Only the download stage is in the event log. History is under 3 weeks, so there is no same-weekday band yet. A weekend-aware cutoff
-would remove the weekend FAILs; that is a decision for the people who own the gate.
+Only the download stage is in the event log. History is under 3 weeks, so there is no same-weekday band yet. Weekends keep the same 08:00 cutoff
+(decision 2026-11-09: no weekend-specific cutoff for now), so weekend mornings show FAIL when files land after it.
