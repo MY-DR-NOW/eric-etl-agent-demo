@@ -73,13 +73,13 @@ def _number(value: Any, name: str) -> Optional[int]:
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise _Refuse("bad_" + name)
-    return value
+    return int(value)
 
 
 def _text(value: Any, pattern: "re.Pattern[str]", name: str) -> str:
     if not isinstance(value, str) or not pattern.match(value):
         raise _Refuse("bad_" + name)
-    return value
+    return int(value)
 
 
 def parse_event(obj: Any) -> Event:
