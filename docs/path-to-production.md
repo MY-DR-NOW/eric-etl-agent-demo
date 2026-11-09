@@ -23,10 +23,14 @@ The agent never sees the data. Data moves only through deterministic Python. Eri
 
 ## Gaps to close before production
 - **PHI and compliance:** confirm with Security and Compliance that Claude is permitted anywhere near the PHI pipeline and which data-handling terms apply; the guardrails are strong but should be independently reviewed and pen-tested, not assumed.
-- **Guardrail coverage for real paths:** guardrails are written for the sandbox paths; real server paths, shares and SQL Server clients need their own deny rules and tests. The SQL Server adapter is not built and has not been tested (no SQL Server instance available yet).
+- **Guardrail coverage for real paths:** guardrails are written for the sandbox paths; real server paths, shares and SQL Server clients need their own deny rules and tests. The SQL Server load step is built and tested on DEV (scratch schema, shadow compare identical on synthetic files); it is not wired in.
 - **Operational limits:** Eric must not retry, move or delete files; failures page a human. Define alert-fatigue thresholds, an escalation path and a kill switch. The real alert sender is a placeholder until a Key Vault credential exists.
 - **Access and ownership:** team access to the repo, named owners and an on-call contact are not set yet.
 - **Evidence for leadership:** track minutes to detect a late or bad file, manual triage hours saved, and zero PHI incidents across the shadow period.
 
-## Recommended next step
-Approve phases 1 and 2 now: fill the README owner fields, then connect Eric to the DEV database and the landing folder in shadow mode. That gives a real-data demo within about a month with no change to the production pipeline.
+## Recommended next step (updated 2026-11-09)
+Do not run a second loader beside the real ETL. The real EPIC ETL must never stop, and its file audit, morning gate and overnight load are
+already live or in shadow. Eric's value is the agentic layer around that pipeline, so the next step is the 20-day plan in `docs/adlc-roadmap.md`:
+Eric reads the audit's operational metadata (read-only copy), runs the Checker in shadow mode, writes the daily message with a model
+behind a checked payload, and proposes actions in advise mode. No real row data, no changes to production, people approve every action.
+The SQL Server load step stays a tested component for a later cutover decision.
