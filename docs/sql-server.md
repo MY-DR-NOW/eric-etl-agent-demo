@@ -35,8 +35,10 @@ python tools/shadow_compare.py --server tcp:zz010psql000.database.windows.net,14
 ```
 
 ## Not covered
-- Case sensitivity: SQL Server compares keys using the database collation (usually case-insensitive); SQLite compares exactly.
-  Patient IDs differing only by case would merge on SQL Server. Real IDs should be checked before shadow mode.
+- Case sensitivity: SQL Server compares keys using the database collation (case-insensitive on DEV: SQL_Latin1_General_CP1_CI_AS); SQLite
+  compares exactly. **Checked 2026-11-09 on DEV (read-only, counts only):** dbo.PATIENT has 641,252 rows and 641,252 distinct PAT_ID values
+  both ways, so no two IDs differ only by case. PAT_MRN_ID has 641,251 distinct values over 641,252 rows (one repeated or blank value,
+  not a case issue; to be explained before the MRN is used as the key). Repeat the check on the exact column that arrives in the real files.
 - Volume and timing: tests use tens of rows, not a production-sized file.
 - Permissions: a service account with only the rights it needs (not a personal login) is still to be set up for unattended runs.
 - Not wired into the scheduler or the agent. Shadow compare (above) runs it by hand beside the demo; running it on a schedule is the next step.

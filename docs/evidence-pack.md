@@ -78,6 +78,8 @@ Windows Sandbox results on 2026-11-06:
 - **Shadow compare on DEV (2026-11-09).** `tools/shadow_compare.py` loaded two approved synthetic files through the SQLite pipeline and
   through the SQL Server step in a scratch schema: statuses and counts matched on both files, 40 rows each side, 0 rows only on one
   side, 0 differing values. The scratch schema was dropped afterwards. Counts only are printed.
+- **Patient-ID case check on DEV (2026-11-09).** Read-only counts on dbo.PATIENT (641,252 rows): distinct PAT_ID is the same whether
+  compared case-insensitively or exactly, so the case-insensitive SQL Server comparison would not merge different patients.
 - **Reliability:** run lock (a second run is refused), disk-full rollback and clean retry, crash handling, odd files, 30-day soak.
 
 ## 5. What this does not prove (honest limits)
