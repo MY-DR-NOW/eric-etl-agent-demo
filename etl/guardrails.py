@@ -263,6 +263,19 @@ def _base(path: Any) -> str:
     return str(os.path.basename(os.fspath(path)))
 
 
+def _is_import_dir(path: Any) -> bool:
+    """True if `path` is exactly one of the folders Python imports modules from (sys.path).
+
+    Listing such a folder shows file names only. It is needed because Python lazily imports modules (for example the one behind
+    datetime.strptime) and refreshes its folder listing when the folder changed, which happens on a network share
+    right after a demo file is dropped. Reading file contents there is still checked as usual.
+    """
+    if not isinstance(path, (str, bytes, os.PathLike)):
+        return False
+    p = _norm(path if path not in ("", b"") else ".")
+    return p is not None and p in {n for n in (_norm(e or ".") for e in sys.path if isinstance(e, str)) if n}
+
+
 def _under(path: str, root: str) -> bool:
     return path == root or path.startswith(root.rstrip("\\/") + os.sep)
 
@@ -364,6 +377,8 @@ def install_runtime_guard(code_dirs: Sequence[Path], sandbox: Path, log: Any = N
             for i, a in enumerate(args[:2]):
                 if isinstance(a, (str, bytes, os.PathLike)):
                     check_path(a, writing=(i == 1 or event in _MOVE_EVENTS))
+        elif event in ("os.listdir", "os.scandir") and args and _is_import_dir(args[0]):
+            return  # Python's own import system re-reads a module folder (names only) when its cache is stale
         elif event in _READ_PATH_EVENTS or event in _WRITE_PATH_EVENTS:
             writing = event in _WRITE_PATH_EVENTS
             for a in args[:2]:
