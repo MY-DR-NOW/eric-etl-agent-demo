@@ -24,9 +24,19 @@ python -m unittest tests.test_sqlserver.DevDatabaseTest -v
 ```
 A sign-in window opens once (approve MFA). Without those two variables the DEV tests are skipped, which is how CI runs them.
 
+## Shadow compare (synthetic files, DEV scratch schema)
+`tools/shadow_compare.py` loads the approved synthetic files in `sandbox/inbox` two ways, the SQLite pipeline and this SQL Server step
+(schema `eric_shadow`), and compares per-file statuses and counts, the row count, and every row. It prints counts and
+IDENTICAL/DIFFERENT only. It is a separate tool, so Eric's own process still has no network. Files that fail the name allow-list,
+the approved-fingerprint list or the synthetic check are refused and nothing is loaded. The scratch schema is dropped afterwards
+(`--keep` leaves it). Real files are not allowed until the Security and Compliance review is done.
+```
+python tools/shadow_compare.py --server tcp:zz010psql000.database.windows.net,1433 --database DEV --reset
+```
+
 ## Not covered
 - Case sensitivity: SQL Server compares keys using the database collation (usually case-insensitive); SQLite compares exactly.
   Patient IDs differing only by case would merge on SQL Server. Real IDs should be checked before shadow mode.
 - Volume and timing: tests use tens of rows, not a production-sized file.
 - Permissions: a service account with only the rights it needs (not a personal login) is still to be set up for unattended runs.
-- Not wired into the scheduler or the agent: that is the shadow-mode step.
+- Not wired into the scheduler or the agent. Shadow compare (above) runs it by hand beside the demo; running it on a schedule is the next step.
