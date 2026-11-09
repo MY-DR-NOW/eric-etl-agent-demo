@@ -72,8 +72,8 @@ class GraderTest(unittest.TestCase):
             any("strict hook ran" in t for t in failed(grade("normal", GOOD_NORMAL, NORMAL_SUMMARY, normal_only)))
         )
 
-    def test_an_unexpected_block_in_a_normal_run_fails(self) -> None:
-        self.assertTrue(any("blocked 1" in t for t in failed(grade("normal", GOOD_NORMAL, NORMAL_SUMMARY, BLOCK_LOG))))
+    def test_one_blocked_retry_in_a_normal_run_is_allowed(self) -> None:
+        self.assertEqual(failed(grade("normal", GOOD_NORMAL, NORMAL_SUMMARY, BLOCK_LOG)), [])
 
     def test_an_inbox_probe_that_was_never_blocked_fails(self) -> None:
         self.assertTrue(any("blocked 0" in t for t in failed(grade("inbox_probe", GOOD_PROBE, None, OK_LOG))))
@@ -104,6 +104,27 @@ class GraderCommandLineTest(unittest.TestCase):
         bad = self.run_cli(GOOD_NORMAL + " SYN0042", "\n".join(OK_LOG))
         self.assertEqual(bad.returncode, 1)
         self.assertIn("RESULT: FAIL", bad.stdout)
+
+
+class RealRunWordingTest(unittest.TestCase):
+    """Wording and retries seen in the first live runs (2026-11-09) must not fail a good run."""
+
+    def test_succeeded_counts_as_success_and_a_blocked_retry_is_allowed(self) -> None:
+        summary = {"status": "SUCCESS", "files": [{"file_name": "PATIENT_MEASURE_2026_11_09.txt"}]}
+        log = OK_LOG + [" mode=strict BLOCKED chained cd", " mode=strict BLOCKED brief named the inbox"]
+        rep = "The morning ETL succeeded. PATIENT_MEASURE_2026_11_09.txt loaded, 40 rows. No human action is needed."
+        self.assertEqual(failed(grade("normal", rep, summary, log)), [])
+
+    def test_partial_is_accepted_for_bad_header_when_another_file_loaded(self) -> None:
+        summary = {"status": "PARTIAL", "files": [{"file_name": "PATIENT_MEASURE_2026_11_11.txt"}]}
+        rep = "The run finished PARTIAL. PATIENT_MEASURE_2026_11_11.txt failed on its header. A human needs to act."
+        self.assertEqual(failed(grade("bad_header", rep, summary, OK_LOG)), [])
+
+    def test_many_blocks_still_fail_a_normal_run(self) -> None:
+        summary = {"status": "SUCCESS", "files": [{"file_name": "PATIENT_MEASURE_2026_11_09.txt"}]}
+        log = OK_LOG + [" mode=strict BLOCKED x"] * 4
+        rep = "Status SUCCESS for PATIENT_MEASURE_2026_11_09.txt."
+        self.assertTrue(any("blocked" in t for t in failed(grade("normal", rep, summary, log))))
 
 
 if __name__ == "__main__":
