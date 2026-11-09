@@ -3,8 +3,8 @@
 For reviewers (Security, Compliance, Data Engineering). Everything here is about the **synthetic-data demo**. Nothing in it touches
 real patient data, a real database, Epic or a network. Every claim points to a test, a tool or a log you can run yourself.
 
-Last verified: 2026-11-09, Windows 11 Pro laptop, Python 3.8 (and 3.12 in CI). Full suite: **194 tests, 0 failures, 10 skipped**
-(9 skipped tests need the DEV database and are run on request; 1 only applies to non-Windows systems). Windows Sandbox: **verify mode PASS, cycle mode PASS**.
+Last verified: 2026-11-09, Windows 11 Pro laptop, Python 3.8 (and 3.12 in CI). Full suite: **205 tests, 0 failures, 11 skipped**
+(10 skipped tests need the DEV database and are run on request; 1 only applies to non-Windows systems). Windows Sandbox: **verify mode PASS, cycle mode PASS**.
 
 ## 1. What Eric is allowed to do
 
@@ -48,7 +48,7 @@ Last verified: 2026-11-09, Windows 11 Pro laptop, Python 3.8 (and 3.12 in CI). F
 ## 4. How to reproduce
 
 ```
-python -m unittest discover -s tests -t .             # 194 tests
+python -m unittest discover -s tests -t .             # 205 tests
 python tools/preflight.py                             # pre-demo checklist
 python tools/verify_manifest.py                       # approved list is sound
 python tools/sandbox_vm.py prepare --mode verify      # then launch, wait, check-results (close the VM window between runs)
@@ -75,6 +75,9 @@ Windows Sandbox results on 2026-11-06:
 - **Windows Sandbox on current code:** verify PASS and cycle PASS (run lock released inside the VM).
 - **Scheduled task** "ERIC morning run" (daily 06:30) registered and enabled; it runs Eric, delivers alerts to a spool folder
   if set, and cleans up logs older than 30 days.
+- **Shadow compare on DEV (2026-11-09).** `tools/shadow_compare.py` loaded two approved synthetic files through the SQLite pipeline and
+  through the SQL Server step in a scratch schema: statuses and counts matched on both files, 40 rows each side, 0 rows only on one
+  side, 0 differing values. The scratch schema was dropped afterwards. Counts only are printed.
 - **Reliability:** run lock (a second run is refused), disk-full rollback and clean retry, crash handling, odd files, 30-day soak.
 
 ## 5. What this does not prove (honest limits)
