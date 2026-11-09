@@ -67,6 +67,7 @@ A file dropped into the inbox must be named `PATIENT_MEASURE_<name>.txt` and be 
 - Layer 3 protects the Python process from itself (bugs, bad inputs, surprises). It is **not** an operating-system sandbox:
   code that runs outside `python -m etl.eric`, or a person with a shell, is not constrained by it. A few things an audit hook cannot see:
   SQL `ATTACH DATABASE` on an open sandbox connection, and anything a native extension already loaded does. Windows Sandbox (layer 7, proven 2026-11-06) covers these.
+- Layer 3 allows listing the folders Python imports from (`sys.path`, e.g. the project folder): names only, needed because Python re-reads a changed folder during a lazy import. File contents there are still checked, and every other folder listing is blocked. Found when the scripted demo's first morning failed on a network share.
 - Layer 2 recognises *synthetic-looking* data, not *real* data. It cannot prove a file is fake; it proves the file carries
   the synthetic markers. A real file edited to add the markers would pass. People must still never put real data on the laptop.
 - Layer 4 cannot clean a file name that is short and plain but still readable as a sentence; the length limit is the control.
