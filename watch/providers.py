@@ -5,7 +5,9 @@ Claude is called over plain HTTPS instead of the Anthropic SDK because the SDK n
 targets. Keys are read from environment variables on the machine that runs the reporter, and are never written to a file,
 a log or an error message. Model names and endpoints are settings (environment variables), not code.
 
-    DEEPSEEK_API_KEY, ERIC_DEEPSEEK_MODEL (default deepseek-chat), ERIC_DEEPSEEK_URL (default https://api.deepseek.com)
+    DEEPSEEK_API_KEY, ERIC_DEEPSEEK_MODEL (default deepseek-chat; on Azure, the deployment name),
+    ERIC_DEEPSEEK_URL (default https://api.deepseek.com; a full URL that already contains /chat/completions is used as is),
+    ERIC_DEEPSEEK_AUTH (bearer, the default, or api-key for Azure)
     ANTHROPIC_API_KEY, ERIC_CLAUDE_MODEL (default claude-opus-5-5)
 """
 
@@ -102,10 +104,15 @@ class DeepSeekWriter(_HttpWriter):
 
     def write(self, payload: Dict[str, Any], timeout: float = DEFAULT_TIMEOUT_S) -> str:
         system, user = self.prompts(payload)
-        base = self.env.get("ERIC_DEEPSEEK_URL", "https://api.deepseek.com").rstrip("/")
+        base = self.env.get("ERIC_DEEPSEEK_URL", "https://api.deepseek.com").strip()
+        url = base if "/chat/completions" in base else base.rstrip("/") + "/chat/completions"
+        if self.env.get("ERIC_DEEPSEEK_AUTH", "bearer").lower() == "api-key":
+            auth = {"api-key": self._key()}
+        else:
+            auth = {"Authorization": "Bearer " + self._key()}
         out = self._call(
-            base + "/chat/completions",
-            {"Content-Type": "application/json", "Authorization": "Bearer " + self._key()},
+            url,
+            {"Content-Type": "application/json", **auth},
             {
                 "model": self.env.get("ERIC_DEEPSEEK_MODEL", "deepseek-chat"),
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],

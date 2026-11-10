@@ -114,7 +114,11 @@ def render_html(verdicts: Sequence[Verdict], results: Dict[str, List[ReportResul
         for name, rs in results.items():
             r = rs[i]
             why = ", ".join(r.problems + ([r.error] if r.error else []))
-            tag = "" if not r.fell_back else f"<br><i>(fell back to template: {html.escape(why)})</i>"
+            tag = (
+                ""
+                if not r.fell_back
+                else f"<br><i>(fell back to template: {html.escape(why)}; its own text was: {html.escape(r.raw_text)})</i>"
+            )
             cells += f"<td>{html.escape(r.text)}{tag}</td>"
         body.append(f"<tr><td>{v.day} {v.as_of:%H:%M}<br><b>{v.verdict}</b></td>{cells}</tr>")
     score = "".join(

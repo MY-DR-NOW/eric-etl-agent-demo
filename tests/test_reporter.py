@@ -82,6 +82,16 @@ class GraderTest(unittest.TestCase):
         self.assertNotIn("0 arrivals", text)
         self.assertIn("Arrivals are behind the usual pace.", text)
 
+    def test_negated_problem_words_are_fine_on_a_pass(self) -> None:
+        p = payload_for(0)
+        for ok in (
+            "PASS. 100 of 100 usual files are in. No files are missing and nothing failed. No action needed.",
+            "PASS. 100 of 100 usual files are in, with no empty files. No action needed.",
+        ):
+            self.assertEqual(grade_report(ok, p), [], ok)
+        bad = "PASS. 100 of 100 usual files are in, but one file is missing. No action needed."
+        self.assertIn("problem_words_on_pass", grade_report(bad, p))
+
     def test_invented_number_name_and_link_are_caught(self) -> None:
         p = payload_for(3)
         good = template_report(p)
@@ -122,6 +132,21 @@ class WriterTest(unittest.TestCase):
         write_report(payload_for(0), DeepSeekWriter(env=env, transport=t))
         self.assertEqual(t.calls[0][0], "https://example.test/chat/completions")
         self.assertEqual(t.calls[0][2]["model"], "m1")
+
+    def test_azure_style_full_url_and_api_key_header(self) -> None:
+        t = FakeTransport(deepseek_reply("x"))
+        env = {
+            "DEEPSEEK_API_KEY": KEY,
+            "ERIC_DEEPSEEK_URL": "https://r.services.ai.azure.com/models/chat/completions?api-version=2024-05-01-preview",
+            "ERIC_DEEPSEEK_AUTH": "api-key",
+            "ERIC_DEEPSEEK_MODEL": "my-deployment",
+        }
+        write_report(payload_for(0), DeepSeekWriter(env=env, transport=t))
+        url, headers, body = t.calls[0]
+        self.assertEqual(url, env["ERIC_DEEPSEEK_URL"])
+        self.assertEqual(headers["api-key"], KEY)
+        self.assertNotIn("Authorization", headers)
+        self.assertEqual(body["model"], "my-deployment")
 
     def test_bad_text_falls_back_to_template_and_records_why(self) -> None:
         p = payload_for(3)

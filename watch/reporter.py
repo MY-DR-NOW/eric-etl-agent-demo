@@ -35,6 +35,7 @@ class ReportResult:
     error: str = ""
     seconds: float = 0.0
     fell_back: bool = False
+    raw_text: str = ""  # what the writer itself produced, kept for the page even when it was replaced
 
 
 def log_sent(path: Optional[Path], writer: Writer, payload: Dict[str, Any], system: str, user: str) -> None:
@@ -78,7 +79,7 @@ def write_report(
             error = type(exc).__name__ + ": " + str(exc)[:120]
     graded: List[str] = grade_report(text, payload) if text else ["no_text"]
     if text and not graded:
-        return ReportResult(writer.name, text, writer.name, True, [], "", time.time() - started, False)
+        return ReportResult(writer.name, text, writer.name, True, [], "", time.time() - started, False, text)
     fallback = template.write(payload)
     return ReportResult(
         writer.name,
@@ -89,4 +90,5 @@ def write_report(
         error,
         time.time() - started,
         True,
+        text,
     )
