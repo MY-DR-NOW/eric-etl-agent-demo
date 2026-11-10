@@ -222,8 +222,9 @@ class ScorecardTest(unittest.TestCase):
             outcomes.append_entry(d / "outcomes.jsonl", e)
             self.assertEqual(shadow_scorecard.main(["--dir", str(d)]), 0)
             page = (d / "scorecard.html").read_text(encoding="utf-8")
-        self.assertIn("hit", page)
-        self.assertIn("Definitions", page)
+        self.assertIn(">Hit<", page)
+        self.assertIn("How days are scored", page)
+        self.assertIn("Thu 12 Nov 2026", page)
 
     def test_no_days_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
