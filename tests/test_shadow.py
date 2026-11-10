@@ -167,6 +167,17 @@ class DayRunTest(unittest.TestCase):
         self.assertFalse(r.complete)
         self.assertEqual(r.unjudged, ["08:00", "12:00"])
 
+    def test_also_yesterday_judges_both_days_and_skips_a_day_with_no_events(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_p = Path(tmp)
+            p = self.build(tmp_p)
+            out_dir = tmp_p / "s"
+            argv = ["--events", str(p), "--out", str(out_dir), "--also-yesterday"]
+            self.assertEqual(shadow_day.main(argv + ["--day", "2026-11-06"]), 0)
+            self.assertEqual(shadow_day.main(argv + ["--day", "2026-11-09"]), 0)  # yesterday (11/08) has no events
+            days = [json.loads(x)["day"] for x in (out_dir / "days.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(days, ["2026-11-05", "2026-11-06", "2026-11-09"])
+
 
 class ScorecardTest(unittest.TestCase):
     def test_classification(self) -> None:
@@ -224,6 +235,7 @@ class BatTest(unittest.TestCase):
         text = (ROOT / "tools" / "run_shadow_day.bat").read_text(encoding="utf-8")
         self.assertIn('pushd "%~dp0.."', text)
         self.assertIn("ERIC_AUDIT_SOURCE", text)
+        self.assertIn("--also-yesterday", text)
 
 
 if __name__ == "__main__":

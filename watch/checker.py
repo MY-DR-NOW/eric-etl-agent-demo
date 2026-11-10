@@ -36,6 +36,7 @@ MIN_HISTORY_DAYS = 3
 MIN_GAP_HISTORY = 3
 CORE_SHARE = 0.6  # a table is "usual" if it arrived on at least this share of the history days
 CUTOFF = time(8, 0)
+EMPTY_GRACE_MINUTES = 30  # an empty file seen this recently may still be filling: ANOMALY, not FAIL, until it is redone or the time passes
 COPY_GRACE_MINUTES = 5  # the audit polls about every 5 minutes, so a copy can end this long before its file time
 SHORT_RATIO = 0.5  # file smaller than this share of the smallest recent copy of the same table
 GROWTH_RATIO = 2.0  # file larger than this multiple of the largest recent copy of the same table
@@ -160,10 +161,36 @@ def evaluate(
         )
 
     # Empty files and unfinished downloads: deterministic, need no history.
-    empties = sorted({e.table for e in todays if e.status == "EMPTY" or e.size_bytes == 0})
+    last_empty: Dict[str, datetime] = {}
+    last_good: Dict[str, datetime] = {}
+    for e in todays:
+        if e.status == "EMPTY" or e.size_bytes == 0:
+            last_empty[e.table] = max(e.ts, last_empty.get(e.table, e.ts))
+        elif _good(e):
+            last_good[e.table] = max(e.ts, last_good.get(e.table, e.ts))
+    grace = timedelta(minutes=EMPTY_GRACE_MINUTES)
+    refilled = sorted(t for t, ts in last_empty.items() if last_good.get(t, ts) > ts)
+    open_empty = sorted(t for t in last_empty if t not in refilled)
+    recent_empty = [t for t in open_empty if upto - last_empty[t] <= grace]
+    empties = [t for t in open_empty if t not in recent_empty]
     if empties:
         findings.append(
             Finding("EMPTY_FILE", "FAIL", f"{len(empties)} file(s) empty: {_names(empties)}", tuple(empties))
+        )
+    if recent_empty:
+        findings.append(
+            Finding(
+                "EMPTY_RECENT",
+                "WARN",
+                f"{len(recent_empty)} file(s) empty in the last {EMPTY_GRACE_MINUTES} minutes, may still be filling: {_names(recent_empty)}",
+                tuple(recent_empty),
+            )
+        )
+    if refilled:
+        findings.append(
+            Finding(
+                "EMPTY_THEN_DONE", "INFO", f"{len(refilled)} file(s) were empty, then arrived complete", tuple(refilled)
+            )
         )
     broken = []
     for t in sorted({e.table for e in todays if e.status == "INTERRUPTED"}):

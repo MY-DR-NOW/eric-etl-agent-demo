@@ -18,7 +18,9 @@ Weekly tables are not waited for.
 
 | Code | Level | Meaning |
 |---|---|---|
-| EMPTY_FILE | FAIL | an empty file arrived |
+| EMPTY_FILE | FAIL | an empty file arrived and was not redone, and is more than 30 minutes old (`EMPTY_GRACE_MINUTES`) |
+| EMPTY_RECENT | WARN | an empty file arrived in the last 30 minutes and has not been redone; it may still be filling |
+| EMPTY_THEN_DONE | INFO | an empty file was later replaced by a complete one; never alarms |
 | UNFINISHED_DOWNLOAD | FAIL | a download was interrupted and not redone |
 | MISSING_AT_CUTOFF | FAIL | usual files still missing at 08:00 (same cutoff as the morning gate) |
 | PACE_BEHIND | WARN | far fewer files in than usual at this time of day |

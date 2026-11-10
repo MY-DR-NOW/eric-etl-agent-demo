@@ -115,7 +115,7 @@ class CheckerTest(unittest.TestCase):
         self.assertIn("MISSING_AT_CUTOFF", v.codes())
 
     def test_empty_file_is_fail_even_with_no_history(self) -> None:
-        days = checker.group_by_day([event(self.day, "07:30", "T001", status="EMPTY", size=0)])
+        days = checker.group_by_day([event(self.day, "07:00", "T001", status="EMPTY", size=0)])
         v = checker.evaluate(days, self.day, time(8, 0))
         self.assertEqual(v.verdict, checker.FAIL)
         self.assertIn("EMPTY_FILE", v.codes())
@@ -179,11 +179,43 @@ class CheckerTest(unittest.TestCase):
 
     def test_waiver_does_not_hide_an_empty_file(self) -> None:
         evs = [event(self.day, "07:30", t) for t in TABLES[1:]] + [
-            event(self.day, "07:31", "T000", status="EMPTY", size=0)
+            event(self.day, "07:15", "T000", status="EMPTY", size=0)
         ]
         v = checker.evaluate(checker.group_by_day(self.hist + evs), self.day, time(8, 0), waived=["T000"])
         self.assertEqual(v.verdict, checker.FAIL)
         self.assertIn("EMPTY_FILE", v.codes())
+
+    def test_empty_file_just_seen_is_anomaly_not_fail(self) -> None:
+        evs = [event(self.day, "07:30", t) for t in TABLES[1:]] + [
+            event(self.day, "07:50", "T000", status="EMPTY", size=0)
+        ]
+        v = self.run_day(evs, "08:00")
+        self.assertEqual(v.verdict, checker.FAIL)  # T000 also still missing at the cutoff
+        v = self.run_day(evs, "07:55")
+        self.assertEqual(v.codes(), ["EMPTY_RECENT"])
+        self.assertEqual(v.verdict, checker.ANOMALY)
+
+    def test_empty_file_older_than_the_grace_and_not_redone_is_fail(self) -> None:
+        evs = [event(self.day, "07:00", t) for t in TABLES[1:]] + [
+            event(self.day, "07:10", "T000", status="EMPTY", size=0)
+        ]
+        v = self.run_day(evs, "07:50")
+        self.assertIn("EMPTY_FILE", v.codes())
+        self.assertEqual(v.verdict, checker.FAIL)
+
+    def test_empty_file_later_redone_is_not_an_alarm(self) -> None:
+        evs = self.full_day("07:30")[1:] + [
+            event(self.day, "07:05", "T000", status="EMPTY", size=0),
+            event(self.day, "07:25", "T000"),
+        ]
+        v = self.run_day(evs, "08:00")
+        self.assertEqual(v.verdict, checker.PASS)
+        self.assertIn("EMPTY_THEN_DONE", [f.code for f in v.findings])
+
+    def test_a_good_copy_followed_by_an_empty_one_still_counts_as_empty(self) -> None:
+        evs = self.full_day("07:00") + [event(self.day, "07:10", "T000", status="EMPTY", size=0)]
+        v = self.run_day(evs, "07:20")
+        self.assertIn("EMPTY_RECENT", v.codes())
 
     def test_checker_does_not_use_events_after_as_of(self) -> None:
         self.assertEqual(self.run_day(self.full_day(), "07:00").arrived, 0)

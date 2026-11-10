@@ -131,6 +131,7 @@ _ACTION = {
 }
 _PHRASE = {
     "EMPTY_FILE": "empty file(s)",
+    "EMPTY_RECENT": "file(s) empty a short while ago, they may still be filling",
     "UNFINISHED_DOWNLOAD": "interrupted download(s) not redone",
     "MISSING_AT_CUTOFF": "usual file(s) still missing at the cutoff",
     "PACE_BEHIND": "arrivals are behind the usual pace",

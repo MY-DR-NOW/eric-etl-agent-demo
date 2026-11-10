@@ -17,7 +17,7 @@ line. In advise mode nothing is carried out: Eric proposes and records, and a pe
 ## Playbook
 | Action | Risk | Used for (default first) |
 |---|---|---|
-| WAIT_REPOLL (minutes 5, 10, 15) | low | PACE_BEHIND, UNFINISHED_DOWNLOAD |
+| WAIT_REPOLL (minutes 5, 10, 15) | low | PACE_BEHIND, UNFINISHED_DOWNLOAD, EMPTY_RECENT |
 | DEFER | low | MISSING_AT_CUTOFF (second choice) |
 | QUARANTINE | medium | EMPTY_FILE (default), SIZE_SHORT (second) |
 | SKIP_TABLE | medium | MISSING_AT_CUTOFF (third) |
