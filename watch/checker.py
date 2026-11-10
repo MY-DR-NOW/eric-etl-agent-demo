@@ -34,6 +34,7 @@ MIN_HISTORY_DAYS = 3
 MIN_GAP_HISTORY = 3
 CORE_SHARE = 0.6  # a table is "usual" if it arrived on at least this share of the history days
 CUTOFF = time(8, 0)
+COPY_GRACE_MINUTES = 5  # the audit polls about every 5 minutes, so a copy can end this long before its file time
 SHORT_RATIO = 0.5  # file smaller than this share of the smallest recent copy of the same table
 GROWTH_RATIO = 2.0  # file larger than this multiple of the largest recent copy of the same table
 PACE_GAP = 0.4  # arrived share this far below the usual share at the same time of day
