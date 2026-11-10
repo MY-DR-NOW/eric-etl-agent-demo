@@ -11,7 +11,7 @@ if not defined ERIC_AUDIT_SOURCE (
   exit /b 2
 )
 python tools\refresh_audit_copy.py --source "%ERIC_AUDIT_SOURCE%" >> sandbox\logs\shadow.log 2>&1
-python tools\shadow_day.py >> sandbox\logs\shadow.log 2>&1
+python tools\shadow_day.py --also-yesterday >> sandbox\logs\shadow.log 2>&1
 set ERIC_EXIT=%ERRORLEVEL%
 echo %DATE% %TIME% shadow exit=%ERIC_EXIT% >> sandbox\logs\shadow.log
 popd

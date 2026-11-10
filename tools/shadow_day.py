@@ -2,6 +2,7 @@
 
     python tools/shadow_day.py                       # today, latest copy in sandbox/audit_copy, template writer only
     python tools/shadow_day.py --day 2026-11-12 --writers template,deepseek
+    python tools/shadow_day.py --also-yesterday      # also judge the day before, which finishes once the copy covers it
 
 Run it after the last check time (12:00 by default, so about 12:10), after tools/refresh_audit_copy.py. It runs the Checker at 07:00,
 07:20, 08:00 and 12:00, lets the Operator propose (logged, never carried out) and lets each writer describe the result, then
@@ -14,7 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
@@ -84,6 +85,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--day", default=date.today().isoformat())
     ap.add_argument("--events", type=Path)
+    ap.add_argument(
+        "--also-yesterday",
+        action="store_true",
+        help="also judge the day before --day (skipped if the copy has no events that day)",
+    )
     ap.add_argument("--writers", default="template")
     ap.add_argument("--as-of", default=",".join(f"{t:%H:%M}" for t in shadow.DEFAULT_AS_OF))
     ap.add_argument("--out", type=Path, default=ROOT / "sandbox" / "shadow")
@@ -98,15 +104,24 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for w in writers:
         if w not in usable:
             print(f"writer {w.name} skipped: no key set")
-    rec = run_day(events, date.fromisoformat(args.day), _parse_times(args.as_of), usable, args.out, datetime.utcnow())
-    for r in rec.results:
-        print(f"{rec.day} {r.as_of} {r.verdict:8} {r.arrived}/{r.expected} {','.join(r.codes)}")
-    for t in rec.unjudged:
-        print(f"{rec.day} {t} not judged (copy {events.name} ends earlier)")
-    print(
-        f"day {'complete' if rec.complete else 'INCOMPLETE'}; worst {rec.worst}; first flag {rec.first_flag or 'none'}; "
-        f"{rec.proposals} proposal(s) logged, none carried out"
-    )
+    today = date.fromisoformat(args.day)
+    to_run = [today]
+    if args.also_yesterday:
+        yesterday = today - timedelta(days=1)
+        if yesterday in {e.ts.date() for e in read_events(events).events}:
+            to_run.insert(0, yesterday)
+        else:
+            print(f"{yesterday} skipped: the copy has no events that day")
+    for d in to_run:
+        rec = run_day(events, d, _parse_times(args.as_of), usable, args.out, datetime.utcnow())
+        for r in rec.results:
+            print(f"{rec.day} {r.as_of} {r.verdict:8} {r.arrived}/{r.expected} {','.join(r.codes)}")
+        for t in rec.unjudged:
+            print(f"{rec.day} {t} not judged (copy {events.name} ends earlier)")
+        print(
+            f"day {'complete' if rec.complete else 'INCOMPLETE'}; worst {rec.worst}; first flag {rec.first_flag or 'none'}; "
+            f"{rec.proposals} proposal(s) logged, none carried out"
+        )
     return 0
 
 
