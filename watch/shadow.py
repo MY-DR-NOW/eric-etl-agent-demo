@@ -25,7 +25,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from watch.checker import ANOMALY, COPY_GRACE_MINUTES, FAIL, Verdict, evaluate, group_by_day
+from watch.checker import ANOMALY, COPY_GRACE_MINUTES, FAIL, Verdict, evaluate, group_by_day, load_waivers
 from watch.events import Event
 
 DEFAULT_AS_OF = (time(7, 0), time(7, 20), time(8, 0), time(12, 0))
@@ -81,6 +81,7 @@ def judge_day(events: Sequence[Event], day: date, as_of_times: Sequence[time]) -
     """Run the Checker at each time the copy covers. Returns verdict objects, unjudged times and completeness."""
     data_end = max((e.ts for e in events), default=None)
     days = group_by_day(events)
+    waivers = load_waivers()
     verdicts: List[Verdict] = []
     unjudged: List[str] = []
     for t in as_of_times:
@@ -88,7 +89,7 @@ def judge_day(events: Sequence[Event], day: date, as_of_times: Sequence[time]) -
         if data_end is None or moment > data_end + timedelta(minutes=COPY_GRACE_MINUTES) or day not in days:
             unjudged.append(f"{t:%H:%M}")
             continue
-        verdicts.append(evaluate(days, day, t))
+        verdicts.append(evaluate(days, day, t, waived=waivers.get(day)))
     return {"verdicts": verdicts, "unjudged": unjudged, "complete": not unjudged}
 
 

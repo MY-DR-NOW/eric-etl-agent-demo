@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from watch import decisions  # noqa: E402
-from watch.checker import COPY_GRACE_MINUTES, Verdict, evaluate, group_by_day  # noqa: E402
+from watch.checker import COPY_GRACE_MINUTES, Verdict, evaluate, group_by_day, load_waivers  # noqa: E402
 from watch.events import read_events  # noqa: E402
 
 DEFAULT_AS_OF = "07:00,07:20,08:00,12:00"
@@ -53,7 +53,7 @@ def replay(
             if data_end is not None and moment > data_end + timedelta(minutes=POLL_MINUTES):
                 skipped.append(f"{d.isoformat()} {t:%H:%M}")  # the copy has no events this late: do not guess
                 continue
-            v = evaluate(days, d, t)
+            v = evaluate(days, d, t, waived=load_waivers().get(d))
             verdicts.append(v)
             if conn is not None:
                 decisions.record(conn, v, decided_utc=datetime(2000, 1, 1))

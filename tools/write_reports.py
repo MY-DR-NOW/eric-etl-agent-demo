@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools.replay_mornings import POLL_MINUTES  # noqa: E402
-from watch.checker import Verdict, evaluate, group_by_day  # noqa: E402
+from watch.checker import Verdict, evaluate, group_by_day, load_waivers  # noqa: E402
 from watch.events import read_events  # noqa: E402
 from watch.providers import ClaudeWriter, DeepSeekWriter, TemplateWriter, Writer  # noqa: E402
 from watch.report import build_payload  # noqa: E402
@@ -60,7 +60,7 @@ def replay_verdicts(events: Path, first: date, last: date) -> List[Verdict]:
                 and data_end is not None
                 and datetime.combine(d, t) <= data_end + timedelta(minutes=POLL_MINUTES)
             ):
-                out.append(evaluate(days, d, t))
+                out.append(evaluate(days, d, t, waived=load_waivers().get(d)))
         d += timedelta(days=1)
     return out
 

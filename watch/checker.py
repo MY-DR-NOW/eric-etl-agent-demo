@@ -18,10 +18,12 @@ enough history) rather than guessing, but still reports empty and unfinished fil
 
 from __future__ import annotations
 
+import json
 import statistics
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from watch.events import Event
@@ -37,6 +39,9 @@ CUTOFF = time(8, 0)
 COPY_GRACE_MINUTES = 5  # the audit polls about every 5 minutes, so a copy can end this long before its file time
 SHORT_RATIO = 0.5  # file smaller than this share of the smallest recent copy of the same table
 GROWTH_RATIO = 2.0  # file larger than this multiple of the largest recent copy of the same table
+VOLATILE_RATIO = (
+    4.0  # a table whose recent copies differ by more than this is not size-checked (its size means nothing)
+)
 PACE_GAP = 0.4  # arrived share this far below the usual share at the same time of day
 LATE_MIN_MARGIN = timedelta(minutes=15)
 MAX_NAMES = 12  # table names listed per finding
@@ -120,17 +125,39 @@ def _same_daytype(d: date, other: date) -> bool:
     return (d.weekday() >= 5) == (other.weekday() >= 5)
 
 
-def evaluate(days: Dict[date, List[Event]], day: date, as_of: time, cutoff: time = CUTOFF) -> Verdict:
-    """Judge `day` using only events at or before `as_of` on that day, against earlier normal days."""
+def evaluate(
+    days: Dict[date, List[Event]],
+    day: date,
+    as_of: time,
+    cutoff: time = CUTOFF,
+    waived: Optional[Sequence[str]] = None,
+) -> Verdict:
+    """Judge `day` using only events at or before `as_of` on that day, against earlier normal days.
+
+    `waived` names tables a person has said are not due that day (a known schedule change, see watch/waivers.json).
+    They are left out of the expected set and an INFO finding says so; nothing else about the day is relaxed.
+    """
     upto = datetime.combine(day, as_of)
     todays = [e for e in days.get(day, []) if e.ts <= upto]
     hist = normal_days(days, day)
     expected = expected_tables(days, day, hist)
+    skipped = sorted(expected & set(waived or ()))
+    expected -= set(skipped)
     arrivals = first_arrivals(todays)
     findings: List[Finding] = []
 
     if len(hist) < MIN_HISTORY_DAYS:
         findings.append(Finding("HISTORY_SHORT", "WARN", f"only {len(hist)} normal earlier day(s) to compare with"))
+
+    if skipped:
+        findings.append(
+            Finding(
+                "WAIVED",
+                "INFO",
+                f"{len(skipped)} usual file(s) not due today by a recorded schedule change",
+                tuple(skipped),
+            )
+        )
 
     # Empty files and unfinished downloads: deterministic, need no history.
     empties = sorted({e.table for e in todays if e.status == "EMPTY" or e.size_bytes == 0})
@@ -215,14 +242,26 @@ def evaluate(days: Dict[date, List[Event]], day: date, as_of: time, cutoff: time
     # File sizes against each table's usual size.
     short: List[str] = []
     grown: List[str] = []
+    unstable: List[str] = []
     for t, e in arrivals.items():
         past_sizes = [first_arrivals(days[d]).get(t) for d in hist]
         sizes = [x.size_bytes for x in past_sizes if x is not None and x.size_bytes]
         if len(sizes) >= MIN_HISTORY_DAYS and e.size_bytes:
-            if e.size_bytes < SHORT_RATIO * min(sizes):
+            if max(sizes) > VOLATILE_RATIO * min(sizes):
+                unstable.append(t)
+            elif e.size_bytes < SHORT_RATIO * min(sizes):
                 short.append(t)
             elif e.size_bytes > GROWTH_RATIO * max(sizes):
                 grown.append(t)
+    if unstable:
+        findings.append(
+            Finding(
+                "SIZE_UNSTABLE",
+                "INFO",
+                f"{len(unstable)} file(s) not size-checked: recent copies differ by more than {VOLATILE_RATIO:.0f} times",
+                tuple(sorted(unstable)),
+            )
+        )
     if short:
         findings.append(
             Finding(
@@ -257,3 +296,25 @@ def hist_all(days: Dict[date, List[Event]], before: date) -> List[date]:
     """All normal days before `before`, newest first (up to two weeks), for time-of-day comparisons."""
     ok = [d for d in sorted(days, reverse=True) if d < before and len(first_arrivals(days[d])) >= MIN_NORMAL_TABLES]
     return ok[: 2 * HISTORY_WINDOW_DAYS]
+
+
+WAIVERS_FILE = Path(__file__).with_name("waivers.json")
+
+
+def load_waivers(path: Path = WAIVERS_FILE) -> Dict[date, List[str]]:
+    """Read watch/waivers.json: {"YYYY-MM-DD": {"tables": ["T1", ...], "note": "plain words"}}. A person writes this file.
+
+    Missing file or empty means no waivers. A bad date or table list is an error, never silently ignored.
+    """
+    if not path.exists():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    out: Dict[date, List[str]] = {}
+    for key, entry in raw.items():
+        if key.startswith("_"):
+            continue
+        tables = entry.get("tables")
+        if not isinstance(tables, list) or not all(isinstance(t, str) and t for t in tables):
+            raise ValueError(f"waivers.json {key}: tables must be a list of table names")
+        out[date.fromisoformat(key)] = list(tables)
+    return out
