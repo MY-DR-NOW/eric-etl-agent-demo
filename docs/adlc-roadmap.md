@@ -70,6 +70,10 @@ Not covered: wide and bad-header scenarios (the event log has no column counts).
 No install on the VM and no new access: Eric runs on the laptop against the share copy, each morning at a fixed time, and writes one
 message. Their gate and audit mails are the reference. This produces the real-world evidence the production decision needs.
 
+### P4 status (2026-11-10)
+Built: dated audit-copy refresh, outcome recorder, daily shadow runner (Checker, Operator, writers), scorecard and evidence page. See `docs/shadow-runbook.md`.
+Needs from you: a fresh read-only copy of the audit event log each day, and the real outcome of each morning.
+
 ## 4. What the 20 days do not deliver
 - Eric running the real ETL, or acting on it. That is act mode and cutover, after the approvals below.
 - Any model call on real row data. Not planned, not permitted.

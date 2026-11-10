@@ -21,11 +21,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from watch import decisions  # noqa: E402
-from watch.checker import Verdict, evaluate, group_by_day  # noqa: E402
+from watch.checker import COPY_GRACE_MINUTES, Verdict, evaluate, group_by_day  # noqa: E402
 from watch.events import read_events  # noqa: E402
 
 DEFAULT_AS_OF = "07:00,07:20,08:00,12:00"
-POLL_MINUTES = 5  # the audit polls about every 5 minutes, so its copy can end up to this long before its file time
+POLL_MINUTES = COPY_GRACE_MINUTES
 
 
 def _parse_time(text: str) -> time:
