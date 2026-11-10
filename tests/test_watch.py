@@ -151,8 +151,69 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(v.verdict, checker.ANOMALY)
         self.assertEqual(sorted(v.codes()), ["SIZE_GROWTH", "SIZE_SHORT"])
 
+    def test_table_whose_size_swings_a_lot_is_not_size_checked(self) -> None:
+        sizes = [100, 800, 300, 1000, 150]  # T000 differs more than 4 times between recent days
+        hist = [e for e in self.hist if e.table != "T000"]
+        hist += [event(date(2026, 11, 2) + timedelta(days=i), "07:30", "T000", size=n) for i, n in enumerate(sizes)]
+        self.hist = hist
+        evs = [event(self.day, "07:30", t) for t in TABLES[1:]]
+        evs.append(event(self.day, "07:30", "T000", size=90000))
+        v = self.run_day(evs, "08:00")
+        self.assertEqual(v.verdict, checker.PASS)
+        self.assertIn("SIZE_UNSTABLE", [f.code for f in v.findings])
+        self.assertEqual(v.codes(), [])
+
+    def test_waived_table_is_not_waited_for_but_others_still_are(self) -> None:
+        evs = [event(self.day, "07:30", t) for t in TABLES[3:]]
+        days = checker.group_by_day(self.hist + evs)
+        plain = checker.evaluate(days, self.day, time(8, 0))
+        self.assertEqual(plain.verdict, checker.FAIL)
+        waived = checker.evaluate(days, self.day, time(8, 0), waived=TABLES[:2])
+        self.assertEqual(waived.verdict, checker.FAIL)  # T002 is still missing
+        self.assertEqual(waived.expected, plain.expected - 2)
+        self.assertIn("WAIVED", [f.code for f in waived.findings])
+        missing = [f for f in waived.findings if f.code == "MISSING_AT_CUTOFF"][0].tables
+        self.assertEqual(missing, ("T002",))
+        both = checker.evaluate(days, self.day, time(8, 0), waived=TABLES[:3])
+        self.assertEqual(both.verdict, checker.PASS)
+
+    def test_waiver_does_not_hide_an_empty_file(self) -> None:
+        evs = [event(self.day, "07:30", t) for t in TABLES[1:]] + [
+            event(self.day, "07:31", "T000", status="EMPTY", size=0)
+        ]
+        v = checker.evaluate(checker.group_by_day(self.hist + evs), self.day, time(8, 0), waived=["T000"])
+        self.assertEqual(v.verdict, checker.FAIL)
+        self.assertIn("EMPTY_FILE", v.codes())
+
     def test_checker_does_not_use_events_after_as_of(self) -> None:
         self.assertEqual(self.run_day(self.full_day(), "07:00").arrived, 0)
+
+
+class WaiversFileTest(unittest.TestCase):
+    def write(self, text: str) -> Path:
+        d = Path(tempfile.mkdtemp())
+        p = d / "waivers.json"
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def test_reads_dates_and_tables_and_ignores_comment_keys(self) -> None:
+        p = self.write('{"_readme": "x", "2026-11-09": {"tables": ["T1", "T2"], "note": "moved"}}')
+        self.assertEqual(checker.load_waivers(p), {date(2026, 11, 9): ["T1", "T2"]})
+
+    def test_missing_file_means_none(self) -> None:
+        self.assertEqual(checker.load_waivers(Path(tempfile.mkdtemp()) / "nope.json"), {})
+
+    def test_bad_entries_are_errors_not_ignored(self) -> None:
+        for bad in (
+            '{"2026-11-09": {"tables": "T1"}}',
+            '{"2026-11-09": {"tables": [""]}}',
+            '{"not a date": {"tables": []}}',
+        ):
+            with self.assertRaises(ValueError):
+                checker.load_waivers(self.write(bad))
+
+    def test_shipped_file_is_valid_and_empty(self) -> None:
+        self.assertEqual(checker.load_waivers(), {})
 
 
 class DecisionLogTest(unittest.TestCase):

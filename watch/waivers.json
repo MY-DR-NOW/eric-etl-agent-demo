@@ -1,0 +1,3 @@
+{
+  "_readme": "A person adds an entry when a usual file is not due on a day because of a known schedule change. Example: \"2026-11-09\": {\"tables\": [\"MDN__PatientDim\"], \"note\": \"pull moved to the night run\"}. Eric never edits this file."
+}

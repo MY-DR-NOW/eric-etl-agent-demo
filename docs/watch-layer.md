@@ -24,11 +24,19 @@ Weekly tables are not waited for.
 | PACE_BEHIND | WARN | far fewer files in than usual at this time of day |
 | LATE_COMPLETE | WARN | everything in, but later than the usual band for this kind of day |
 | SIZE_SHORT, SIZE_GROWTH | WARN | a file under half the smallest, or over twice the largest, recent copy of that table |
+| SIZE_UNSTABLE | INFO | a table whose recent copies differ by more than 4 times (`VOLATILE_RATIO`) is not size-checked, because its size says little; shown, never alarms |
+| WAIVED | INFO | usual files a person has said are not due that day, from `watch/waivers.json` |
 | HISTORY_SHORT | WARN | fewer than 3 normal earlier days to compare with |
 
 FAIL wins, then ANOMALY (any WARN), then WAIT (files still due), then PASS. Every verdict is written to the decision log
 (`agent_decisions`, shaped like the proposed ETL_AGENT_DECISIONS; there is no update or delete). The action column is `none`: the
 Checker only observes.
+
+## Waivers (`watch/waivers.json`)
+When a usual file is not due on a day because of a known schedule change (for example a pull moved to the night run), a person adds
+`"YYYY-MM-DD": {"tables": ["TABLE", ...], "note": "plain words"}`. The Checker then does not wait for those tables that day. Only
+"not due" is relaxed: an empty file, an unfinished download or any other table still counts. A bad entry stops the run with an error.
+Eric never writes this file. Rerunning `tools/shadow_day.py --day D` after adding an entry appends a new record; the latest wins.
 
 ## Replay
 ```
