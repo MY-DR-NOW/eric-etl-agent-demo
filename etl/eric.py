@@ -93,7 +93,14 @@ def _write_summary(sb: Sandbox, summary: Dict[str, Any]) -> None:
     if summary.get("run_id") is not None:
         (sb.runs / f"run_{summary['run_id']}.json").write_text(text, encoding="utf-8")
     # One file per cycle (NO_FILES days included) so the console can show history.
-    (sb.runs / f"cycle_{datetime.now().strftime('%Y%m%dT%H%M%S%f')}.json").write_text(text, encoding="utf-8")
+    # The Windows clock can tick in steps of about 16 ms, so two quick cycles may get the same time stamp: never overwrite.
+    stem = f"cycle_{datetime.now().strftime('%Y%m%dT%H%M%S%f')}"
+    path = sb.runs / f"{stem}.json"
+    n = 1
+    while path.exists():
+        path = sb.runs / f"{stem}_{n}.json"
+        n += 1
+    path.write_text(text, encoding="utf-8")
 
 
 def run_cycle(
