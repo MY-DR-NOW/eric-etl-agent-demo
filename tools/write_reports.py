@@ -15,7 +15,6 @@ is skipped and shown as such. Output: sandbox/reports/reports.html and a scoreca
 from __future__ import annotations
 
 import argparse
-import html
 import json
 import sys
 from collections import Counter
@@ -27,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools.replay_mornings import POLL_MINUTES  # noqa: E402
+from watch import pages  # noqa: E402
 from watch.checker import Verdict, evaluate, group_by_day, load_waivers  # noqa: E402
 from watch.events import read_events  # noqa: E402
 from watch.providers import ClaudeWriter, DeepSeekWriter, TemplateWriter, Writer  # noqa: E402
@@ -106,53 +106,90 @@ def scorecard(results: Dict[str, List[ReportResult]], writers: Sequence[Writer])
     return rows
 
 
-def render_html(verdicts: Sequence[Verdict], results: Dict[str, List[ReportResult]], card: List[Dict[str, Any]]) -> str:
-    head = "".join(f"<th>{html.escape(w)}</th>" for w in results)
-    body: List[str] = []
-    for i, v in enumerate(verdicts):
-        cells = ""
-        for name, rs in results.items():
-            r = rs[i]
-            why = ", ".join(r.problems + ([r.error] if r.error else []))
-            tag = (
-                ""
-                if not r.fell_back
-                else f"<br><i>(fell back to template: {html.escape(why)}; its own text was: {html.escape(r.raw_text)})</i>"
+def render_html(
+    verdicts: Sequence[Verdict],
+    results: Dict[str, List[ReportResult]],
+    card: List[Dict[str, Any]],
+    n_demo: int = 0,
+) -> str:
+    """`n_demo`: how many of the first verdicts are made-up examples (shown labelled, never as real mornings)."""
+    ran = [r for r in card if r.get("status") == "ran"]
+    stat_cards = [pages.stat(len(verdicts), "verdicts written up"), pages.stat(len(results), "writers")]
+    if ran:
+        total = sum(r["reports"] for r in ran)
+        own = sum(int(str(r["own_pass_rate"]).split("/")[0]) for r in ran)
+        stat_cards.append(
+            pages.stat(f"{own} of {total}", "passed the rules on their own", "good" if own == total else "warn")
+        )
+        stat_cards.append(pages.stat(sum(r["invented_facts"] for r in ran), "invented facts", "good"))
+    writer_rows = []
+    for r in card:
+        if r.get("status") != "ran":
+            writer_rows.append(
+                [r["writer"], pages.chip("Skipped", "neutral", "No key set for this writer"), "-", "-", "-", "-", "-"]
             )
-            cells += f"<td>{html.escape(r.text)}{tag}</td>"
-        body.append(f"<tr><td>{v.day} {v.as_of:%H:%M}<br><b>{v.verdict}</b></td>{cells}</tr>")
-    score = "".join(
-        "<tr>"
-        + "".join(
-            f"<td>{html.escape(str(r.get(k, '')))}</td>"
-            for k in (
-                "writer",
-                "status",
-                "reports",
-                "own_pass_rate",
-                "fell_back",
-                "invented_facts",
-                "avg_words",
-                "avg_seconds",
-                "tokens_in",
-                "tokens_out",
+            continue
+        fell = f", {r['fell_back']} replaced by the template" if r["fell_back"] else ""
+        writer_rows.append(
+            [
+                r["writer"],
+                pages.chip("Ran", "ok"),
+                f"{r['own_pass_rate']} passed on its own" + fell,
+                r["invented_facts"],
+                r["avg_words"],
+                f"{r['avg_seconds']} s",
+                f"{r['tokens_in']} in / {r['tokens_out']} out" if r["tokens_in"] or r["tokens_out"] else "-",
+            ]
+        )
+    blocks: List[str] = []
+    for i, v in enumerate(verdicts):
+        cols = ""
+        for name, rs in results.items():
+            res = rs[i]
+            if res.fell_back:
+                why = ", ".join(res.problems + ([res.error] if res.error else []))
+                status = str(pages.chip("Replaced by template", "warn", why))
+                extra = "<div class='small mute'>Why: {}. Its own text was: {}</div>".format(
+                    pages.esc(why), pages.esc(res.raw_text)
+                )
+            else:
+                status, extra = str(pages.chip("Passed the rules", "ok")), ""
+            cols += "<div class='col'><div class='who'>{who}</div>{text}<div>{status}</div>{extra}</div>".format(
+                who=pages.esc(name), text=pages.esc(res.text), status=status, extra=extra
+            )
+        label = "Made-up example" if i < n_demo else "Real morning"
+        facts = f"{v.arrived} of {v.expected} usual files in"
+        if v.codes():
+            facts += "; " + ", ".join(pages.code_label(c) for c in v.codes())
+        blocks.append(
+            "<section class='day'><header><h3>{when}</h3><span>{chip} <span class='chip neutral'>{label}</span></span></header>"
+            "<p class='small mute'>Checker facts: {facts}</p><div class='cols'>{cols}</div></section>".format(
+                when=pages.esc(f"{pages.nice_day(v.day.isoformat())} at {v.as_of:%H:%M}"),
+                chip=pages.verdict_chip(v.verdict),
+                label=pages.esc(label),
+                facts=pages.esc(facts),
+                cols=cols,
             )
         )
-        + "</tr>"
-        for r in card
+    body = (
+        pages.cards(stat_cards)
+        + pages.say(
+            "The verdict (OK, Waiting, Look, Problem) always comes from the Checker's rules. A writer only turns it into plain words for people.",
+            "Every report is checked by simple rules: it must state the verdict and what to do, it may not mention files or numbers that are not in the data, and it may not say things are fine on a Look or Problem verdict. A report that fails is replaced by the template.",
+            "Made-up examples use invented table names and exist only to show every kind of verdict.",
+        )
+        + "<h2>How each writer did</h2>"
+        + pages.table(
+            ["Writer", "Status", "Result", "Invented facts", "Average words", "Average time", "Tokens"], writer_rows
+        )
+        + "<h2>The same verdicts, written by each writer</h2>"
+        + "".join(blocks)
     )
-    return (
-        "<!doctype html><meta charset='utf-8'><title>Eric reports</title>"
-        "<style>body{font:14px Segoe UI,Arial,sans-serif;margin:24px;color:#1f2328}table{border-collapse:collapse}"
-        "td,th{border:1px solid #d0d7de;padding:6px 8px;vertical-align:top;text-align:left;max-width:420px}th{background:#f6f8fa}</style>"
-        "<h1>Eric reports: the same verdicts, written by each writer</h1>"
-        "<p>The verdict always comes from the Checker. Writers only supply the words. Every report is graded by plain rules; "
-        "a report that fails is replaced by the template.</p><h2>Scorecard</h2>"
-        "<table><tr><th>Writer</th><th>Status</th><th>Reports</th><th>Passed on its own</th><th>Fell back</th>"
-        "<th>Invented facts</th><th>Avg words</th><th>Avg seconds</th><th>Tokens in</th><th>Tokens out</th></tr>"
-        + score
-        + "</table>"
-        "<h2>Reports</h2><table><tr><th>Verdict</th>" + head + "</tr>" + "".join(body) + "</table>"
+    return pages.page(
+        "Eric's written reports",
+        "The same verdicts written up in plain words by each available writer, with the rule check shown next to each.",
+        body,
+        "reports",
     )
 
 
@@ -166,6 +203,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = ap.parse_args(argv)
 
     verdicts: List[Verdict] = list(scenarios())
+    n_demo = len(verdicts)
     if args.events.exists():
         verdicts += replay_verdicts(args.events, date.fromisoformat(args.first), date.fromisoformat(args.last))
     writers = make_writers([x.strip() for x in args.writers.split(",") if x.strip()])
@@ -175,7 +213,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         log.unlink()
     results = run(verdicts, [w for w in writers], log)
     card = scorecard(results, writers)
-    (args.out / "reports.html").write_text(render_html(verdicts, results, card), encoding="utf-8")
+    (args.out / "reports.html").write_text(render_html(verdicts, results, card, n_demo), encoding="utf-8")
     for row in card:
         print(json.dumps(row))
     sent = sum(1 for _ in open(str(log), encoding="utf-8")) if log.exists() else 0
