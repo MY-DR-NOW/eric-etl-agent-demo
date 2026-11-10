@@ -293,6 +293,28 @@ class OddFileTest(unittest.TestCase):
         self.assertEqual(reasons, [f"expected {len(COLUMNS)} fields, got 3"])
 
 
+class CycleSummaryNameTest(unittest.TestCase):
+    def test_two_cycles_in_the_same_clock_tick_keep_both_summaries(self) -> None:
+        from datetime import datetime as real_datetime
+        from unittest import mock
+
+        import etl.eric as eric_mod
+
+        class FrozenClock(real_datetime):
+            @classmethod
+            def now(cls, tz=None):  # type: ignore[no-untyped-def]
+                return cls(2026, 11, 10, 7, 0, 0, 123456)
+
+        with tempfile.TemporaryDirectory() as d:
+            sb = eric_mod.Sandbox(Path(d))
+            sb.ensure()
+            with mock.patch.object(eric_mod, "datetime", FrozenClock):
+                for i in range(3):
+                    eric_mod._write_summary(sb, {"run_id": None, "n": i})
+            files = sorted(p.name for p in sb.runs.glob("cycle_*.json"))
+        self.assertEqual(len(files), 3)
+
+
 class SoakTest(unittest.TestCase):
     """30 simulated mornings with random faults. After every cycle the databases must agree with a simple model."""
 
