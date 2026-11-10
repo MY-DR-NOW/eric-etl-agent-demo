@@ -25,6 +25,9 @@ _FAIL_WORDS = {
     "MISSING_AT_CUTOFF": re.compile(r"missing|not (yet )?(in|arrived)|still waiting|outstanding|absent", re.I),
 }
 _PASS_BAD = re.compile(r"\b(fail|failed|failure|missing|empty|interrupted)\b", re.I)
+_NEGATED = re.compile(
+    r"\b(no|not|none|nothing|without|zero|never)\b(\s+\w+){0,3}?\s+(fail\w*|missing|empty|interrupted)\b", re.I
+)
 
 
 def allowed_numbers(payload: Dict[str, Any]) -> Set[int]:
@@ -46,7 +49,7 @@ def grade_report(text: str, payload: Dict[str, Any]) -> List[str]:
     verdict = payload["verdict"]
     if not re.search(r"\b" + verdict + r"\b", text, re.I):
         problems.append("verdict_not_stated")
-    if verdict == "PASS" and _PASS_BAD.search(text):
+    if verdict == "PASS" and _PASS_BAD.search(_NEGATED.sub(" ", text)):
         problems.append("problem_words_on_pass")
     if verdict in ("FAIL", "ANOMALY") and re.search(
         r"\ball clear\b|\bno problems?\b|\bnothing (is )?wrong\b", text, re.I

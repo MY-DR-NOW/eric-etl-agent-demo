@@ -82,6 +82,16 @@ class GraderTest(unittest.TestCase):
         self.assertNotIn("0 arrivals", text)
         self.assertIn("Arrivals are behind the usual pace.", text)
 
+    def test_negated_problem_words_are_fine_on_a_pass(self) -> None:
+        p = payload_for(0)
+        for ok in (
+            "PASS. 100 of 100 usual files are in. No files are missing and nothing failed. No action needed.",
+            "PASS. 100 of 100 usual files are in, with no empty files. No action needed.",
+        ):
+            self.assertEqual(grade_report(ok, p), [], ok)
+        bad = "PASS. 100 of 100 usual files are in, but one file is missing. No action needed."
+        self.assertIn("problem_words_on_pass", grade_report(bad, p))
+
     def test_invented_number_name_and_link_are_caught(self) -> None:
         p = payload_for(3)
         good = template_report(p)
