@@ -59,6 +59,10 @@ class Writer:
     def write(self, payload: Dict[str, Any], timeout: float = DEFAULT_TIMEOUT_S) -> str:
         raise NotImplementedError
 
+    def complete(self, system: str, user: str, timeout: float = DEFAULT_TIMEOUT_S) -> str:
+        """Free-form completion for a system and user prompt (used by the Operator's chooser)."""
+        raise NotImplementedError
+
 
 class TemplateWriter(Writer):
     name = "template"
@@ -104,6 +108,9 @@ class DeepSeekWriter(_HttpWriter):
 
     def write(self, payload: Dict[str, Any], timeout: float = DEFAULT_TIMEOUT_S) -> str:
         system, user = self.prompts(payload)
+        return self.complete(system, user, timeout)
+
+    def complete(self, system: str, user: str, timeout: float = DEFAULT_TIMEOUT_S) -> str:
         base = self.env.get("ERIC_DEEPSEEK_URL", "https://api.deepseek.com").strip()
         url = base if "/chat/completions" in base else base.rstrip("/") + "/chat/completions"
         if self.env.get("ERIC_DEEPSEEK_AUTH", "bearer").lower() == "api-key":
@@ -139,6 +146,9 @@ class ClaudeWriter(_HttpWriter):
 
     def write(self, payload: Dict[str, Any], timeout: float = DEFAULT_TIMEOUT_S) -> str:
         system, user = self.prompts(payload)
+        return self.complete(system, user, timeout)
+
+    def complete(self, system: str, user: str, timeout: float = DEFAULT_TIMEOUT_S) -> str:
         base = self.env.get("ERIC_CLAUDE_URL", "https://api.anthropic.com").rstrip("/")
         out = self._call(
             base + "/v1/messages",

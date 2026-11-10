@@ -62,6 +62,10 @@ Live runs of DeepSeek and Claude wait for the keys and the DeepSeek model name.
 Playbook (from the design): wait and re-poll, defer, quarantine, retry with fewer workers, mark stale run, skip table, escalate.
 Nothing else is accepted, and "Checker says PASS" is the only way a stage passes. Approval is a one-line reply that is logged.
 
+### P3 status (2026-11-10)
+Built: playbook as data, Operator in advise mode, optional model chooser with strict validation, approval step, decision and approval logs, red-team set (17 attempts, all blocked), Demo 3 tool. See `docs/operator.md`.
+Not covered: wide and bad-header scenarios (the event log has no column counts).
+
 ### P4 detail
 No install on the VM and no new access: Eric runs on the laptop against the share copy, each morning at a fixed time, and writes one
 message. Their gate and audit mails are the reference. This produces the real-world evidence the production decision needs.

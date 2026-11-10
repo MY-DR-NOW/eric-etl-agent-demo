@@ -3,7 +3,7 @@
 For reviewers (Security, Compliance, Data Engineering). Everything here is about the **synthetic-data demo**. Nothing in it touches
 real patient data, a real database, Epic or a network. Every claim points to a test, a tool or a log you can run yourself.
 
-Last verified: 2026-11-09, Windows 11 Pro laptop, Python 3.8 (and 3.12 in CI). Full suite: **237 tests, 0 failures, 11 skipped**
+Last verified: 2026-11-09, Windows 11 Pro laptop, Python 3.8 (and 3.12 in CI). Full suite: **259 tests, 0 failures, 11 skipped**
 (10 skipped tests need the DEV database and are run on request; 1 only applies to non-Windows systems). Windows Sandbox: **verify mode PASS, cycle mode PASS**.
 
 ## 1. What Eric is allowed to do
@@ -48,7 +48,7 @@ Last verified: 2026-11-09, Windows 11 Pro laptop, Python 3.8 (and 3.12 in CI). F
 ## 4. How to reproduce
 
 ```
-python -m unittest discover -s tests -t .             # 237 tests
+python -m unittest discover -s tests -t .             # 259 tests
 python tools/preflight.py                             # pre-demo checklist
 python tools/verify_manifest.py                       # approved list is sound
 python tools/sandbox_vm.py prepare --mode verify      # then launch, wait, check-results (close the VM window between runs)

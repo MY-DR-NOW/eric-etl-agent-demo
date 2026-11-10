@@ -7,7 +7,7 @@ Every morning, our analytics and reporting depend on data files arriving, being 
 
 ## What is proven today
 - **Normal, changed, bad and missing days** all run end to end: a normal load, a next-day file with a bad record, a file with a changed layout, and a day with no delivery.
-- **Safety is tested, not just promised:** 237 automated tests, including attacks written to break the safeguards. Where an attack found a gap, it was fixed and a test now keeps it closed.
+- **Safety is tested, not just promised:** 259 automated tests, including attacks written to break the safeguards. Where an attack found a gap, it was fixed and a test now keeps it closed.
 - **Isolation by Windows itself:** Eric also ran inside a disposable Windows Sandbox with no network, read-only folders and no view of this laptop. Both the checks and a full run passed.
 - **Failure is safe:** a crash or full disk leaves the database whole, two runs cannot overlap, and a file with too many bad rows loads nothing.
 - **The live AI agent was checked on the real app:** it ran the pipeline, reported accurately, and was blocked when asked to open patient files.
