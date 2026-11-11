@@ -9,6 +9,7 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # mypy 2.x does not install on Python 3.8, our supported floor. Revisit when the floor moves.
+      # mypy 1.15 and later do not install on Python 3.8, our supported floor (1.14.1 is the last that does).
+      # Revisit when the floor moves.
       - dependency-name: mypy
-        update-types: ["version-update:semver-major"]
+        versions: [">=1.15"]
