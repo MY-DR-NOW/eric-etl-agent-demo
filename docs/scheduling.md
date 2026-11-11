@@ -11,10 +11,13 @@ folder), then housekeeping (deletes run summaries and alerts older than 30 days,
 | 3 | The cycle crashed |
 | 4 | Another Eric run is active (lock held); nothing was done |
 
-To register it (a person runs this once; it is a change to the machine, so Eric and Claude do not do it):
+To register it (a person runs this once; it is a change to the machine, so Eric and Claude do not do it). Use the full network path,
+not the S: drive letter, and use these PowerShell commands (the classic `schtasks /Create` mangles the quotes in PowerShell): Task Scheduler does not see mapped drives, which gave error 0x80070002 (file not found) on 2026-11-09:
 
 ```
-schtasks /Create /TN "ERIC morning run" /TR "\"S:\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\run_morning.bat\"" /SC DAILY /ST 06:30
+$a = New-ScheduledTaskAction -Execute '\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\run_morning.bat'
+$t = New-ScheduledTaskTrigger -Daily -At 6:30am
+Register-ScheduledTask -TaskName 'ERIC morning run' -Action $a -Trigger $t -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries)
 ```
 
 Remove it with `schtasks /Delete /TN "ERIC morning run" /F`. This is for the synthetic demo only. A production schedule needs its own

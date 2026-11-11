@@ -1,0 +1,54 @@
+# Shadow runbook (P4 of the ADLC plan): Eric judges real mornings, scored against what really happened
+
+Eric acts on nothing. Each day it reads a copy of the file audit's event log, gives its verdicts at fixed times, lets the Operator
+propose (logged, never carried out) and lets the writers describe the result. A person records what really happened. The
+scorecard compares the two. It needs no install on the VM and no new access: only a read-only copy of the audit's event log.
+
+## What you do each day (about 2 minutes)
+1. **After 12:05 MST**, take a copy of the audit's event log and judge the day. By hand, from the project folder:
+   ```
+   python tools/refresh_audit_copy.py --source "<path to the event log copy>"
+   python tools/shadow_day.py
+   ```
+   `refresh_audit_copy.py` saves `sandbox/audit_copy/events_YYYYMMDD_HHMMSS.jsonl`, never overwrites a copy, refuses a file with a line
+   it does not recognise, and does not touch the source. `shadow_day.py` appends one record to `sandbox/shadow/days.jsonl`.
+   Add `--writers template,deepseek` to include DeepSeek (key and endpoint settings as in `docs/reporter.md`).
+2. **Record what really happened** (the part only a person knows):
+   ```
+   python tools/record_outcome.py --day 2026-11-12 --problem no --touches 0
+   python tools/record_outcome.py --day 2026-11-13 --problem yes --first-notice 07:20 --first-load 08:03 --touches 2 --note "late files, loaded by hand"
+   ```
+   `--problem yes` means something really was wrong (late, empty, missing, failed). `--first-notice` is when a person or the audit first
+   noticed. `--first-load` is when the real load started. Times are 24-hour MST. Entries are appended; a later entry for a day
+   replaces the earlier one in the scorecard and the earlier stays in the file.
+3. **See the scorecard** whenever you like:
+   ```
+   python tools/shadow_scorecard.py
+   ```
+   Writes `sandbox/shadow/scorecard.html`.
+
+## Optional: run step 1 by itself at 12:10
+Set where the copy comes from, then register the task (the same PowerShell cmdlet method as `docs/scheduling.md`):
+```
+[Environment]::SetEnvironmentVariable('ERIC_AUDIT_SOURCE', '<path to the event log copy>', 'User')
+$a = New-ScheduledTaskAction -Execute '\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\run_shadow_day.bat'
+$t = New-ScheduledTaskTrigger -Daily -At 12:10pm
+Register-ScheduledTask -TaskName 'ERIC shadow day' -Action $a -Trigger $t -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable)
+```
+Output goes to `sandbox/logs/shadow.log`. The laptop must be on at 12:10, or the task runs when it next starts (`-StartWhenAvailable`).
+
+## How days are scored
+- **Check times:** 07:00, 07:20, 08:00, 12:00 MST. A time the copy does not cover is not judged, and the day is marked incomplete and left
+  out of the scores.
+- **Alarm:** FAIL or ANOMALY at any check time. **Hit:** alarm and a real problem. **False alarm:** alarm and no real problem.
+  **Miss:** no alarm and a real problem. **Quiet day:** neither.
+- **Lead time:** minutes from Eric's first flag to the first notice by a person or the audit (positive = Eric earlier).
+- **Avoidable wait:** minutes between Eric saying every usual file is in and the real first load.
+- **Weekends:** same 08:00 cutoff as the morning gate (decision 2026-11-09), so a weekend morning with files after 08:00 counts as an alarm.
+  The scorecard shows weekday false alarms separately.
+- **Cost per day:** tokens times the price you pass with `--price-in` and `--price-out` (per million tokens). Nothing is hard-coded.
+
+## What this proves, and what it does not
+It shows how Eric's verdicts compare with real mornings: false alarms, misses, lead time and human touches. It does not run
+anything against the pipeline. Anything beyond advice (act mode, the VM, the service account, cutover) needs its own approval, and
+the production decision pack for Wed 11/25 is built from this scorecard.

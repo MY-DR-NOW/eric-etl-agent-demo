@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "mode": "advise",
+  "note": "The only actions the Operator may propose. The first action listed for a finding is the default. Nothing here is executed by Eric in advise mode.",
+  "actions": {
+    "WAIT_REPOLL": {"summary": "Wait, then check the arrivals again", "risk": "low", "needs_tables": false, "params": {"minutes": [5, 10, 15]}},
+    "DEFER": {"summary": "Hold the load until the files are complete, then start it", "risk": "low", "needs_tables": false, "params": {}},
+    "QUARANTINE": {"summary": "Set the file aside so it is not loaded", "risk": "medium", "needs_tables": true, "params": {}},
+    "RETRY_FEWER_WORKERS": {"summary": "Retry the step with fewer parallel workers", "risk": "medium", "needs_tables": false, "params": {"workers": [1, 2, 4]}},
+    "MARK_STALE_RUN": {"summary": "Mark a stuck run as stale so a new one can start", "risk": "medium", "needs_tables": false, "params": {}},
+    "SKIP_TABLE": {"summary": "Leave the table out of this load", "risk": "medium", "needs_tables": true, "params": {}},
+    "ESCALATE": {"summary": "Tell a person now", "risk": "low", "needs_tables": false, "params": {}}
+  },
+  "rules": {
+    "PACE_BEHIND": ["WAIT_REPOLL", "ESCALATE"],
+    "LATE_COMPLETE": ["ESCALATE"],
+    "MISSING_AT_CUTOFF": ["ESCALATE", "DEFER", "SKIP_TABLE"],
+    "EMPTY_FILE": ["QUARANTINE", "ESCALATE"],
+    "EMPTY_RECENT": ["WAIT_REPOLL", "ESCALATE"],
+    "UNFINISHED_DOWNLOAD": ["WAIT_REPOLL", "ESCALATE"],
+    "SIZE_SHORT": ["ESCALATE", "QUARANTINE"],
+    "SIZE_GROWTH": ["ESCALATE"],
+    "HISTORY_SHORT": []
+  }
+}
