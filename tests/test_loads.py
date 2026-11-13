@@ -140,5 +140,18 @@ class WiringTest(unittest.TestCase):
             self.assertIn("What to do: Act now", text)
 
 
+class BatchFileTest(unittest.TestCase):
+    def test_batch_files_have_no_stray_control_characters_and_call_real_scripts(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        for bat in (root / "tools").glob("*.bat"):
+            text = bat.read_text(encoding="utf-8", errors="replace")
+            odd = [c for c in text if ord(c) < 32 and c not in (chr(13), chr(10))]
+            self.assertEqual(odd, [], bat.name)
+            for line in text.splitlines():
+                for word in line.split():
+                    if word.startswith("tools") and word.endswith(".py"):
+                        self.assertTrue((root / word.replace(chr(92), "/")).exists(), f"{bat.name}: {word}")
+
+
 if __name__ == "__main__":
     unittest.main()
