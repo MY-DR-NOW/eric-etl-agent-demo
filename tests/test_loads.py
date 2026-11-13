@@ -19,7 +19,7 @@ LOG = [
     "2026-11-13 07:41:10, INFO, END, Completed MDN__T000__2026_11_13_06_00_00.txt - src=10, stg=10, final=10, bad=0",
     "2026-11-13 07:42:00, ERROR, FAILED, INSERT INTO x VALUES ('Jane Doe', '1970-01-01') MDN__T001__2026_11_13_06_00_00.txt",
     "2026-11-13 07:43:00, INFO, END, Completed MDN_FULL__T002__2026_11_12_06_00_00_part2.txt - src=1",
-    "2026-11-13 07:44:00, ERROR, FAILED, something with no file name and a secret password=hunter2",
+    "2026-11-13 07:44:00, ERROR, FAILED, something with no file name and a canary value ZZCANARY42",
     "2026-10-01 07:00:00, INFO, END, Completed MDN__OLD__2026_10_01_06_00_00.txt - src=1",
     "not a log line at all",
 ]
@@ -37,7 +37,7 @@ class ExtractTest(unittest.TestCase):
             ],
         )
         text = json.dumps(got)
-        for secret in ("Jane", "1970", "hunter2", "INSERT", "src="):
+        for secret in ("Jane", "1970", "ZZCANARY42", "INSERT", "src="):
             self.assertNotIn(secret, text)
 
     def test_main_writes_list_and_stamp(self) -> None:
