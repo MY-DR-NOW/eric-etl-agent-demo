@@ -21,7 +21,9 @@ sys.path.insert(0, str(ROOT))
 
 from watch import memory, operator, outcomes, pages, shadow  # noqa: E402
 from watch.checker import COPY_GRACE_MINUTES, Verdict, evaluate, group_by_day, rules_for  # noqa: E402
+from tools.shadow_day import load_list  # noqa: E402
 from watch.events import Event, read_events  # noqa: E402
+from watch.loads import Load, add_to  # noqa: E402
 
 TODO = {
     "PASS": "Nothing to do.",
@@ -41,6 +43,8 @@ def build_brief(
     at: time,
     seen: Optional[datetime] = None,
     recorded: Optional[Dict[str, Dict[str, Any]]] = None,
+    loads: Optional[Sequence[Load]] = None,
+    loads_reach: Optional[datetime] = None,
 ) -> str:
     covered = shadow.covered_until(events, seen)
     moment = datetime.combine(day, at)
@@ -51,6 +55,8 @@ def build_brief(
         return f"{head}\nNot judged yet: the audit copy covers until {until}. Take a newer copy and run again.\n"
     waived, cutoff = rules_for(day)
     v: Verdict = evaluate(days, day, at, waived=waived, cutoff=cutoff)
+    if loads is not None:
+        v = add_to(v, days[day], loads, loads_reach)
     word, meaning = pages.VERDICT_WORDS[v.verdict]
     lines: List[str] = [head, f"{word}: {meaning}"]
     ready = f" All were in by {v.ready_at:%H:%M}." if v.ready_at else ""
@@ -95,7 +101,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     h, m = args.at.split(":")
     day, at = date.fromisoformat(args.day), time(int(h), int(m))
     recorded = outcomes.latest_by_day(ROOT / "sandbox" / "shadow" / "outcomes.jsonl")
-    text = build_brief(read_events(copy).events, day, at, shadow.observed_until(copy), recorded)
+    loads, reach = load_list(ROOT / "sandbox" / "load_copy")
+    text = build_brief(read_events(copy).events, day, at, shadow.observed_until(copy), recorded, loads, reach)
     args.out.mkdir(parents=True, exist_ok=True)
     target = args.out / f"brief_{day.isoformat()}_{at:%H%M}.txt"
     target.write_text(text, encoding="utf-8")

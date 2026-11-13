@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from watch.checker import ANOMALY, COPY_GRACE_MINUTES, FAIL, Verdict, evaluate, group_by_day, rules_for
 from watch.events import Event
+from watch.loads import Load, add_to
 
 DEFAULT_AS_OF = (time(7, 0), time(7, 20), time(8, 0), time(12, 0))
 ALARM = (FAIL, ANOMALY)
@@ -66,12 +67,12 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def latest_copy(folder: Path) -> Optional[Path]:
-    """The newest dated copy (events_YYYYMMDD_HHMM.jsonl), or events.jsonl if that is all there is."""
-    dated = sorted(folder.glob("events_*.jsonl"))
+def latest_copy(folder: Path, prefix: str = "events") -> Optional[Path]:
+    """The newest dated copy (<prefix>_YYYYMMDD_HHMMSS.jsonl), or <prefix>.jsonl if that is all there is."""
+    dated = sorted(folder.glob(prefix + "_*.jsonl"))
     if dated:
         return dated[-1]
-    plain = folder / "events.jsonl"
+    plain = folder / (prefix + ".jsonl")
     return plain if plain.exists() else None
 
 
@@ -107,7 +108,12 @@ def covered_until(events: Sequence[Event], seen: Optional[datetime]) -> Optional
 
 
 def judge_day(
-    events: Sequence[Event], day: date, as_of_times: Sequence[time], seen: Optional[datetime] = None
+    events: Sequence[Event],
+    day: date,
+    as_of_times: Sequence[time],
+    seen: Optional[datetime] = None,
+    loads: Optional[Sequence[Load]] = None,
+    loads_covered: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Run the Checker at each time the copy covers. Returns verdict objects, unjudged times and completeness."""
     data_end = covered_until(events, seen)
@@ -120,7 +126,10 @@ def judge_day(
             unjudged.append(f"{t:%H:%M}")
             continue
         waived, cutoff = rules_for(day)
-        verdicts.append(evaluate(days, day, t, waived=waived, cutoff=cutoff))
+        v = evaluate(days, day, t, waived=waived, cutoff=cutoff)
+        if loads is not None:
+            v = add_to(v, days[day], loads, loads_covered)
+        verdicts.append(v)
     return {"verdicts": verdicts, "unjudged": unjudged, "complete": not unjudged}
 
 

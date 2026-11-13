@@ -19,12 +19,13 @@ import sys
 import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from watch.events import read_events  # noqa: E402
+from watch.loads import read_loads  # noqa: E402
 from watch.shadow import latest_copy, observed_until, sha256_file, write_observed  # noqa: E402
 
 
@@ -50,7 +51,22 @@ def read_stamp(source: Path, last_event: datetime, now: datetime) -> Optional[da
     return when
 
 
-def refresh(source: Path, dest: Path, now: datetime) -> int:
+def _check(staged: Path, kind: str) -> Tuple[int, int, Dict[str, int], List[str], Optional[datetime]]:
+    """(lines, kept, refused, ignored field names, last time) for an event log or a load list."""
+    if kind == "loads":
+        loads, lines, refused = read_loads(staged)
+        return lines, len(loads), refused, [], max((x.ts for x in loads), default=None)
+    read = read_events(staged)
+    return (
+        read.lines,
+        len(read.events),
+        read.refused,
+        list(read.dropped_fields),
+        max((e.ts for e in read.events), default=None),
+    )
+
+
+def refresh(source: Path, dest: Path, now: datetime, kind: str = "events") -> int:
     if not source.is_file():
         print("source file not found")
         return 2
@@ -58,14 +74,14 @@ def refresh(source: Path, dest: Path, now: datetime) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         staged = Path(tmp) / "events.jsonl"
         shutil.copyfile(str(source), str(staged))
-        read = read_events(staged)
-        if not read.events or read.refused:
-            print(f"refused: {len(read.events)} line(s) kept, refused {read.refused or 0}; nothing saved")
+        lines, kept, refused, ignored, last_or_none = _check(staged, kind)
+        if not kept or refused or last_or_none is None:
+            print(f"refused: {kept} line(s) kept, refused {refused or 0}; nothing saved")
             return 2
-        last = max(e.ts for e in read.events)
+        last = last_or_none
         seen = read_stamp(source, last, now)
         sha = sha256_file(staged)
-        newest = latest_copy(dest)
+        newest = latest_copy(dest, kind)
         if newest is not None and sha256_file(newest) == sha:
             before = observed_until(newest)
             if seen is not None and (before is None or seen > before):
@@ -74,7 +90,7 @@ def refresh(source: Path, dest: Path, now: datetime) -> int:
             else:
                 print(f"unchanged since {newest.name}; no new copy")
             return 0
-        target = dest / f"events_{now:%Y%m%d_%H%M%S}.jsonl"
+        target = dest / f"{kind}_{now:%Y%m%d_%H%M%S}.jsonl"
         if target.exists():
             print("a copy with this time stamp already exists; nothing saved")
             return 2
@@ -83,7 +99,7 @@ def refresh(source: Path, dest: Path, now: datetime) -> int:
             write_observed(target, seen)
     quiet = f"; log seen quiet until {seen:%H:%M}" if seen is not None else "; no copy stamp"
     print(
-        f"saved {target.name}: {read.lines} lines, last event {last:%Y-%m-%d %H:%M} MST{quiet}; fields ignored: {', '.join(read.dropped_fields)}"
+        f"saved {target.name}: {lines} lines, last event {last:%Y-%m-%d %H:%M} MST{quiet}; fields ignored: {', '.join(ignored) or 'none'}"
     )
     return 0
 
@@ -91,9 +107,11 @@ def refresh(source: Path, dest: Path, now: datetime) -> int:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--source", type=Path, required=True)
-    ap.add_argument("--dest", type=Path, default=ROOT / "sandbox" / "audit_copy")
+    ap.add_argument("--kind", choices=["events", "loads"], default="events")
+    ap.add_argument("--dest", type=Path)
     args = ap.parse_args(argv)
-    return refresh(args.source, args.dest, datetime.now())
+    dest = args.dest or ROOT / "sandbox" / ("audit_copy" if args.kind == "events" else "load_copy")
+    return refresh(args.source, dest, datetime.now(), args.kind)
 
 
 if __name__ == "__main__":
