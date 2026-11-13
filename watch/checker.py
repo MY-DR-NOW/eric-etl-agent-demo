@@ -47,6 +47,12 @@ PACE_GAP = 0.4  # arrived share this far below the usual share at the same time 
 LATE_MIN_MARGIN = timedelta(minutes=15)
 MAX_NAMES = 12  # table names listed per finding
 
+# Levels tuned on the 11/05 to 11/13 shadow days (docs/watch-layer.md, "Tuning"). A larger file was judged fine every time
+# it was flagged and never caught a problem other rules missed, so it is a note. An empty file inside its grace time is
+# "still due" (WAIT); it becomes EMPTY_FILE (FAIL) if not redone in time. A smaller file stays a warning (possible truncation).
+GROWTH_LEVEL = "INFO"
+EMPTY_RECENT_LEVEL = "INFO"
+
 OK_STATUS = "DONE"
 
 
@@ -180,6 +186,8 @@ def evaluate(
     open_empty = sorted(t for t in last_empty if t not in refilled)
     recent_empty = [t for t in open_empty if upto - last_empty[t] <= grace]
     empties = [t for t in open_empty if t not in recent_empty]
+    for t in recent_empty:  # empty right now: still due, not arrived, even if a good copy came earlier
+        arrivals.pop(t, None)
     if empties:
         findings.append(
             Finding("EMPTY_FILE", "FAIL", f"{len(empties)} file(s) empty: {_names(empties)}", tuple(empties))
@@ -188,7 +196,7 @@ def evaluate(
         findings.append(
             Finding(
                 "EMPTY_RECENT",
-                "WARN",
+                EMPTY_RECENT_LEVEL,
                 f"{len(recent_empty)} file(s) empty in the last {EMPTY_GRACE_MINUTES} minutes, may still be filling: {_names(recent_empty)}",
                 tuple(recent_empty),
             )
@@ -311,7 +319,7 @@ def evaluate(
         findings.append(
             Finding(
                 "SIZE_GROWTH",
-                "WARN",
+                GROWTH_LEVEL,
                 f"{len(grown)} file(s) over twice the largest recent copy: {_names(grown)}",
                 tuple(sorted(grown)),
             )
