@@ -31,6 +31,7 @@ CODE_WORDS = {
     "HISTORY_SHORT": ("Little history", "Fewer than 3 normal earlier days to compare with."),
     "SIZE_UNSTABLE": ("Size not checked", "These files vary too much in size to judge by size."),
     "WAIVED": ("Not waited for", "A person recorded that these files were not due that day."),
+    "CUTOFF_MOVED": ("Later cutoff", "A recorded schedule sets a later cutoff for this day."),
     "EMPTY_THEN_DONE": ("Empty, then fixed", "A file arrived empty, then complete. No action needed."),
     "INTERRUPTED_THEN_DONE": ("Stopped, then redone", "A download stopped, then finished. No action needed."),
 }

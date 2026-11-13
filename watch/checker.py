@@ -160,6 +160,13 @@ def evaluate(
             )
         )
 
+    if cutoff != CUTOFF:
+        findings.append(
+            Finding(
+                "CUTOFF_MOVED", "INFO", f"cutoff is {cutoff:%H:%M} today by a recorded schedule (usual {CUTOFF:%H:%M})"
+            )
+        )
+
     # Empty files and unfinished downloads: deterministic, need no history.
     last_empty: Dict[str, datetime] = {}
     last_good: Dict[str, datetime] = {}
@@ -227,10 +234,12 @@ def evaluate(
             )
         )
 
-    # Pace: share of the usual set in, compared with the same time of day on earlier days.
-    if missing and as_of < cutoff and len(hist) >= MIN_GAP_HISTORY:
+    # Pace: share of the usual set in, compared with the same time of day on earlier days. Under a recorded later cutoff the
+    # day keeps a different clock, so it is compared only with days of the same kind (weekend with weekend).
+    pace_hist = [d for d in hist if _same_daytype(d, day)] if cutoff != CUTOFF else list(hist)
+    if missing and as_of < cutoff and len(pace_hist) >= MIN_GAP_HISTORY:
         shares = []
-        for d in hist:
+        for d in pace_hist:
             arr = first_arrivals(days[d], datetime.combine(d, as_of))
             shares.append(len(set(arr) & expected) / max(len(expected), 1))
         usual = statistics.median(shares)
@@ -345,3 +354,78 @@ def load_waivers(path: Path = WAIVERS_FILE) -> Dict[date, List[str]]:
             raise ValueError(f"waivers.json {key}: tables must be a list of table names")
         out[date.fromisoformat(key)] = list(tables)
     return out
+
+
+REGIMES_FILE = Path(__file__).with_name("regimes.json")
+_WEEKDAYS = {"mon": 0, "tue": 1, "wed": 2, "thu": 3, "fri": 4, "sat": 5, "sun": 6}
+
+
+@dataclass(frozen=True)
+class Regime:
+    """A recorded schedule that holds over a date range: which usual files are not due, and when the cutoff is."""
+
+    name: str
+    start: date
+    end: Optional[date]
+    weekdays: Tuple[int, ...]  # empty = every day
+    not_due: Tuple[str, ...]
+    cutoff: Optional[time]
+    note: str
+
+    def covers(self, day: date) -> bool:
+        if day < self.start or (self.end is not None and day > self.end):
+            return False
+        return not self.weekdays or day.weekday() in self.weekdays
+
+
+def load_regimes(path: Path = REGIMES_FILE) -> List[Regime]:
+    """Read watch/regimes.json: {"regimes": [{"name", "from", "to"?, "days"?, "not_due"?, "cutoff"?, "note"}]}.
+
+    A person writes this file when a schedule changes for more than one day. Missing file means no regimes. Any bad entry is
+    an error, never silently ignored. Two regimes that both set a cutoff for the same day are an error when that day is judged.
+    """
+    if not path.exists():
+        return []
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    out: List[Regime] = []
+    for i, entry in enumerate(raw.get("regimes", [])):
+        where = f"regimes.json entry {i + 1}"
+        name, note = entry.get("name"), entry.get("note")
+        if not isinstance(name, str) or not name or not isinstance(note, str) or not note:
+            raise ValueError(f"{where}: name and note are required")
+        start = date.fromisoformat(entry["from"])
+        end = date.fromisoformat(entry["to"]) if entry.get("to") else None
+        if end is not None and end < start:
+            raise ValueError(f"{where}: 'to' is before 'from'")
+        days = entry.get("days", [])
+        if not isinstance(days, list) or any(d not in _WEEKDAYS for d in days):
+            raise ValueError(f'{where}: days must be a list like ["sat", "sun"]')
+        not_due = entry.get("not_due", [])
+        if not isinstance(not_due, list) or not all(isinstance(t, str) and t for t in not_due):
+            raise ValueError(f"{where}: not_due must be a list of table names")
+        cutoff = None
+        if entry.get("cutoff"):
+            h, m = str(entry["cutoff"]).split(":")
+            cutoff = time(int(h), int(m))
+        if not not_due and cutoff is None:
+            raise ValueError(f"{where}: sets neither not_due nor cutoff, so it does nothing")
+        out.append(Regime(name, start, end, tuple(_WEEKDAYS[d] for d in days), tuple(not_due), cutoff, note))
+    return out
+
+
+def rules_for(
+    day: date, waivers: Optional[Dict[date, List[str]]] = None, regimes: Optional[Sequence[Regime]] = None
+) -> Tuple[List[str], time]:
+    """What evaluate() needs for `day`: the waived tables (one-day waivers plus regimes) and the cutoff."""
+    waivers = load_waivers() if waivers is None else waivers
+    regimes = load_regimes() if regimes is None else regimes
+    waived = set(waivers.get(day, []))
+    cutoffs: Set[time] = set()
+    for r in regimes:
+        if r.covers(day):
+            waived.update(r.not_due)
+            if r.cutoff is not None:
+                cutoffs.add(r.cutoff)
+    if len(cutoffs) > 1:
+        raise ValueError(f"regimes.json: more than one cutoff applies on {day}")
+    return sorted(waived), (cutoffs.pop() if cutoffs else CUTOFF)

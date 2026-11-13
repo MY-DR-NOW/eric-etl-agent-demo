@@ -1,0 +1,15 @@
+{
+  "_readme": "A person writes this file when a schedule changes for more than one day. Each entry: name, from (YYYY-MM-DD), optional to, optional days (mon..sun), not_due (tables not expected in the morning) and/or cutoff (HH:MM), and a note saying who confirmed it. Eric never edits this file. One-off days go in waivers.json.",
+  "regimes": [
+    {
+      "name": "weekend timing",
+      "from": "2026-11-07",
+      "days": [
+        "sat",
+        "sun"
+      ],
+      "cutoff": "09:30",
+      "note": "Weekend files land about 09:05 (11/07, 11/08). Amaan recorded both weekends as no problem on 11/10."
+    }
+  ]
+}

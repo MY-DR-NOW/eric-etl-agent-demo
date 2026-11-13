@@ -27,7 +27,8 @@ sys.path.insert(0, str(ROOT))
 
 from tools.replay_mornings import POLL_MINUTES  # noqa: E402
 from watch import pages  # noqa: E402
-from watch.checker import Verdict, evaluate, group_by_day, load_waivers  # noqa: E402
+from watch.shadow import covered_until, observed_until  # noqa: E402
+from watch.checker import Verdict, evaluate, group_by_day, rules_for  # noqa: E402
 from watch.events import read_events  # noqa: E402
 from watch.providers import ClaudeWriter, DeepSeekWriter, TemplateWriter, Writer  # noqa: E402
 from watch.report import build_payload  # noqa: E402
@@ -50,7 +51,7 @@ def make_writers(names: Sequence[str]) -> List[Writer]:
 def replay_verdicts(events: Path, first: date, last: date) -> List[Verdict]:
     read = read_events(events)
     days = group_by_day(read.events)
-    data_end = max(e.ts for e in read.events) if read.events else None
+    data_end = covered_until(read.events, observed_until(events))
     out: List[Verdict] = []
     d = first
     while d <= last:
@@ -60,7 +61,8 @@ def replay_verdicts(events: Path, first: date, last: date) -> List[Verdict]:
                 and data_end is not None
                 and datetime.combine(d, t) <= data_end + timedelta(minutes=POLL_MINUTES)
             ):
-                out.append(evaluate(days, d, t, waived=load_waivers().get(d)))
+                waived, cutoff = rules_for(d)
+                out.append(evaluate(days, d, t, waived=waived, cutoff=cutoff))
         d += timedelta(days=1)
     return out
 

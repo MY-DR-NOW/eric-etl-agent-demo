@@ -5,6 +5,11 @@ propose (logged, never carried out) and lets the writers describe the result. A 
 scorecard compares the two. It needs no install on the VM and no new access: only a read-only copy of the audit's event log.
 
 ## What you do each day (about 2 minutes)
+0. **On the VM, about 12:05**, copy the log and stamp the copy time (the stamp lets Eric judge 08:00 and 12:00 after the log goes quiet):
+   ```
+   $feed = '\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\audit_feed'
+   Copy-Item 'C:\ETL_PROJECT\file_audit\events.jsonl' "$feed\events_latest.jsonl" -Force; (Get-Date -Format s) | Set-Content "$feed\events_latest.copied_at.txt"
+   ```
 1. **After 12:05 MST**, take a copy of the audit's event log and judge the day. By hand, from the project folder:
    ```
    python tools/refresh_audit_copy.py --source "<path to the event log copy>"
