@@ -17,7 +17,7 @@ import json
 import sys
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -26,6 +26,7 @@ from tools.write_reports import make_writers  # noqa: E402
 from watch import decisions, operator, shadow  # noqa: E402
 from watch.checker import Verdict  # noqa: E402
 from watch.events import read_events  # noqa: E402
+from watch.loads import Load, load_covered, read_loads  # noqa: E402
 from watch.providers import Writer  # noqa: E402
 from watch.report import build_payload  # noqa: E402
 from watch.reporter import write_report  # noqa: E402
@@ -39,6 +40,15 @@ def _parse_times(text: str) -> List[time]:
     return out
 
 
+def load_list(folder: Path) -> Tuple[Optional[List[Load]], Optional[datetime]]:
+    """The newest load list copy and how far it reaches, or (None, None) when there is none (loads are then not judged)."""
+    copy = shadow.latest_copy(folder, "loads")
+    if copy is None:
+        return None, None
+    loads, _, _ = read_loads(copy)
+    return loads, load_covered(loads, shadow.observed_until(copy))
+
+
 def run_day(
     events_path: Path,
     day: date,
@@ -48,7 +58,10 @@ def run_day(
     now: datetime,
 ) -> shadow.DayRecord:
     read = read_events(events_path)
-    judged = shadow.judge_day(read.events, day, as_of_times, seen=shadow.observed_until(events_path))
+    loads, loads_covered = load_list(ROOT / "sandbox" / "load_copy")
+    judged = shadow.judge_day(
+        read.events, day, as_of_times, seen=shadow.observed_until(events_path), loads=loads, loads_covered=loads_covered
+    )
     verdicts: List[Verdict] = judged["verdicts"]
     out.mkdir(parents=True, exist_ok=True)
     playbook = operator.load_playbook()

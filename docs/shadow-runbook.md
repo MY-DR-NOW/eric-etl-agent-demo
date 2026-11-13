@@ -42,6 +42,13 @@ Register-ScheduledTask -TaskName 'ERIC shadow day' -Action $a -Trigger $t -Setti
 ```
 Output goes to `sandbox/logs/shadow.log`. The laptop must be on at 12:10, or the task runs when it next starts (`-StartWhenAvailable`).
 
+## Load list (optional): did the files load, not just arrive
+The ETL log can hold SQL and values, so it is never copied. On the VM, `tools/extract_load_log.py` writes only time, table, file date and LOADED or FAILED to `audit_feed/loads_latest.jsonl` (plus a copy stamp). Run it on the VM after the audit copy:
+```
+python '\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\extract_load_log.py' --source C:\ETL_PROJECT\logs\etl_log.csv --out '\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\audit_feed\loads_latest.jsonl'
+```
+On the laptop, set `ERIC_LOADS_SOURCE` to that file (like `ERIC_AUDIT_SOURCE`); the daily task then copies it to `sandbox/load_copy/` and adds LOAD_FAILED (FAIL: failed and not loaded since) and LOADED_SO_FAR (INFO) to each verdict and the brief. Without it, loads are not judged and nothing else changes.
+
 ## Morning brief
 `tools/morning_brief.py --day D --at HH:MM` writes one plain message to `sandbox/brief/` (the daily task writes the 12:00 one): the verdict, files in, each problem, whether the same problem was seen on an earlier day and what was recorded then, what Eric would propose (never carried out) and what a person should do. It sends nothing. If the copy does not cover the time, it says "Not judged yet".
 
