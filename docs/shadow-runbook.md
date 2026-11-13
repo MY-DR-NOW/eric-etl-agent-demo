@@ -42,6 +42,9 @@ Register-ScheduledTask -TaskName 'ERIC shadow day' -Action $a -Trigger $t -Setti
 ```
 Output goes to `sandbox/logs/shadow.log`. The laptop must be on at 12:10, or the task runs when it next starts (`-StartWhenAvailable`).
 
+## Morning brief
+`tools/morning_brief.py --day D --at HH:MM` writes one plain message to `sandbox/brief/` (the daily task writes the 12:00 one): the verdict, files in, each problem, whether the same problem was seen on an earlier day and what was recorded then, what Eric would propose (never carried out) and what a person should do. It sends nothing. If the copy does not cover the time, it says "Not judged yet".
+
 ## How days are scored
 - **Check times:** 07:00, 07:20, 08:00, 12:00 MST. A time the copy does not cover is not judged, and the day is marked incomplete and left
   out of the scores.
