@@ -49,6 +49,16 @@ python '\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo\tools\
 ```
 On the laptop, set `ERIC_LOADS_SOURCE` to that file (like `ERIC_AUDIT_SOURCE`); the daily task then copies it to `sandbox/load_copy/` and adds LOAD_FAILED (FAIL: failed and not loaded since) and LOADED_SO_FAR (INFO) to each verdict and the brief. Without it, loads are not judged and nothing else changes.
 
+## Dead-man check (12:30)
+`tools/deadman.py` checks that the daily chain ran: the audit copy and the load list reach 12:00, today's shadow record exists,
+and today's 12:00 brief was written. It also lists any file from the last 3 days that failed to load and was never loaded after
+(this catches failures after the 12:00 check, like `MDN_FULL__CLARITY_DEP_2` on 11/11). Result in `sandbox/deadman/status_<day>.txt`;
+exit 1 means a PROBLEM. It sends nothing yet. Register it on the laptop (normal PowerShell):
+```
+$a = New-ScheduledTaskAction -Execute 'python' -Argument 'tools\deadman.py' -WorkingDirectory 'S:\MY DR NOW Analytics\Amaan\ERIC\etl-agent-demo'
+Register-ScheduledTask -TaskName 'ERIC dead-man check' -Action $a -Trigger (New-ScheduledTaskTrigger -Daily -At 12:30pm)
+```
+
 ## Morning brief
 `tools/morning_brief.py --day D --at HH:MM` writes one plain message to `sandbox/brief/` (the daily task writes the 12:00 one): the verdict, files in, each problem, whether the same problem was seen on an earlier day and what was recorded then, what Eric would propose (never carried out) and what a person should do. It sends nothing. If the copy does not cover the time, it says "Not judged yet".
 
