@@ -19,13 +19,14 @@ Weekly tables are not waited for.
 | Code | Level | Meaning |
 |---|---|---|
 | EMPTY_FILE | FAIL | an empty file arrived and was not redone, and is more than 30 minutes old (`EMPTY_GRACE_MINUTES`) |
-| EMPTY_RECENT | WARN | an empty file arrived in the last 30 minutes and has not been redone; it may still be filling |
+| EMPTY_RECENT | INFO | an empty file arrived in the last 30 minutes and has not been redone; it may still be filling. The table counts as still due (WAIT), and becomes EMPTY_FILE (FAIL) if not redone in time |
 | EMPTY_THEN_DONE | INFO | an empty file was later replaced by a complete one; never alarms |
 | UNFINISHED_DOWNLOAD | FAIL | a download was interrupted and not redone |
 | MISSING_AT_CUTOFF | FAIL | usual files still missing at 08:00 (same cutoff as the morning gate) |
 | PACE_BEHIND | WARN | far fewer files in than usual at this time of day |
 | LATE_COMPLETE | WARN | everything in, but later than the usual band for this kind of day |
-| SIZE_SHORT, SIZE_GROWTH | WARN | a file under half the smallest, or over twice the largest, recent copy of that table |
+| SIZE_SHORT | WARN | a file under half the smallest recent copy of that table (possible truncation) |
+| SIZE_GROWTH | INFO | a file over twice the largest recent copy; shown as a note, never alarms (see Tuning) |
 | SIZE_UNSTABLE | INFO | a table whose recent copies differ by more than 4 times (`VOLATILE_RATIO`) is not size-checked, because its size says little; shown, never alarms |
 | WAIVED | INFO | usual files a person has said are not due that day, from `watch/waivers.json` or `watch/regimes.json` |
 | CUTOFF_MOVED | INFO | a recorded schedule in `watch/regimes.json` sets a later cutoff for this day; the pace check then compares only with days of the same kind |
@@ -34,6 +35,15 @@ Weekly tables are not waited for.
 FAIL wins, then ANOMALY (any WARN), then WAIT (files still due), then PASS. Every verdict is written to the decision log
 (`agent_decisions`, shaped like the proposed ETL_AGENT_DECISIONS; there is no update or delete). The action column is `none`: the
 Checker only observes.
+
+## Tuning (2026-11-13, from the shadow days 11/05 to 11/13)
+- SIZE_GROWTH became a note: it fired on 4 days (11/06, 11/08, 11/11, 11/13; 10 to 20,000 times larger), each judged fine, and it
+  never caught a problem the other rules missed. Space growth is watched by the storage monitor.
+- EMPTY_RECENT became "still due": on 11/10 a file was empty at 07:20 and complete soon after. A file still empty after 30 minutes is
+  EMPTY_FILE (FAIL), so an alarm comes at most 30 minutes later than before.
+- SIZE_SHORT stays a warning: 11/08's ARPB transaction files were 16 MB against at least 40 MB on every recent day.
+- Replay with the outcomes: 4 hits (same first-flag times), 1 false alarm (11/08), 0 missed; before: 4 hits, 3 false alarms.
+  These rules were tuned on the same days they are scored on, so the next weeks of shadow days are the real test.
 
 ## Waivers (`watch/waivers.json`)
 When a usual file is not due on a day because of a known schedule change (for example a pull moved to the night run), a person adds

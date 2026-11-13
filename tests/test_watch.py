@@ -149,7 +149,8 @@ class CheckerTest(unittest.TestCase):
         evs.append(event(self.day, "07:30", "T001", size=5000))
         v = self.run_day(evs, "08:00")
         self.assertEqual(v.verdict, checker.ANOMALY)
-        self.assertEqual(sorted(v.codes()), ["SIZE_GROWTH", "SIZE_SHORT"])
+        self.assertEqual(v.codes(), ["SIZE_SHORT"])  # larger is a note (GROWTH_LEVEL), smaller is a warning
+        self.assertIn("SIZE_GROWTH", [f.code for f in v.findings])
 
     def test_table_whose_size_swings_a_lot_is_not_size_checked(self) -> None:
         sizes = [100, 800, 300, 1000, 150]  # T000 differs more than 4 times between recent days
@@ -185,15 +186,16 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(v.verdict, checker.FAIL)
         self.assertIn("EMPTY_FILE", v.codes())
 
-    def test_empty_file_just_seen_is_anomaly_not_fail(self) -> None:
+    def test_empty_file_just_seen_is_still_due_not_an_alarm(self) -> None:
         evs = [event(self.day, "07:30", t) for t in TABLES[1:]] + [
             event(self.day, "07:50", "T000", status="EMPTY", size=0)
         ]
         v = self.run_day(evs, "08:00")
         self.assertEqual(v.verdict, checker.FAIL)  # T000 also still missing at the cutoff
         v = self.run_day(evs, "07:55")
-        self.assertEqual(v.codes(), ["EMPTY_RECENT"])
-        self.assertEqual(v.verdict, checker.ANOMALY)
+        self.assertIn("EMPTY_RECENT", [f.code for f in v.findings])
+        self.assertEqual(v.verdict, checker.WAIT)
+        self.assertEqual(v.arrived, len(TABLES) - 1)
 
     def test_empty_file_older_than_the_grace_and_not_redone_is_fail(self) -> None:
         evs = [event(self.day, "07:00", t) for t in TABLES[1:]] + [
@@ -215,7 +217,9 @@ class CheckerTest(unittest.TestCase):
     def test_a_good_copy_followed_by_an_empty_one_still_counts_as_empty(self) -> None:
         evs = self.full_day("07:00") + [event(self.day, "07:10", "T000", status="EMPTY", size=0)]
         v = self.run_day(evs, "07:20")
-        self.assertIn("EMPTY_RECENT", v.codes())
+        self.assertIn("EMPTY_RECENT", [f.code for f in v.findings])
+        self.assertEqual(v.verdict, checker.WAIT)  # not PASS: the newest copy is empty
+        self.assertEqual(v.arrived, len(TABLES) - 1)
 
     def test_checker_does_not_use_events_after_as_of(self) -> None:
         self.assertEqual(self.run_day(self.full_day(), "07:00").arrived, 0)
