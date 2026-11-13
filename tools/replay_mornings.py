@@ -20,7 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from watch import decisions, pages  # noqa: E402
-from watch.checker import COPY_GRACE_MINUTES, Verdict, evaluate, group_by_day, load_waivers  # noqa: E402
+from watch.shadow import covered_until, observed_until  # noqa: E402
+from watch.checker import COPY_GRACE_MINUTES, Verdict, evaluate, group_by_day, rules_for  # noqa: E402
 from watch.events import read_events  # noqa: E402
 
 DEFAULT_AS_OF = "07:00,07:20,08:00,12:00"
@@ -41,7 +42,7 @@ def replay(
 ) -> Dict[str, Any]:
     read = read_events(events_path)
     days = group_by_day(read.events)
-    data_end = max(e.ts for e in read.events) if read.events else None
+    data_end = covered_until(read.events, observed_until(events_path))
     conn = decisions.open_log(str(db_path)) if db_path else None
     verdicts: List[Verdict] = []
     skipped: List[str] = []
@@ -52,7 +53,8 @@ def replay(
             if data_end is not None and moment > data_end + timedelta(minutes=POLL_MINUTES):
                 skipped.append(f"{d.isoformat()} {t:%H:%M}")  # the copy has no events this late: do not guess
                 continue
-            v = evaluate(days, d, t, waived=load_waivers().get(d))
+            waived, cutoff = rules_for(d)
+            v = evaluate(days, d, t, waived=waived, cutoff=cutoff)
             verdicts.append(v)
             if conn is not None:
                 decisions.record(conn, v, decided_utc=datetime(2000, 1, 1))

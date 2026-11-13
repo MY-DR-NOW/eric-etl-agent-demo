@@ -27,7 +27,8 @@ Weekly tables are not waited for.
 | LATE_COMPLETE | WARN | everything in, but later than the usual band for this kind of day |
 | SIZE_SHORT, SIZE_GROWTH | WARN | a file under half the smallest, or over twice the largest, recent copy of that table |
 | SIZE_UNSTABLE | INFO | a table whose recent copies differ by more than 4 times (`VOLATILE_RATIO`) is not size-checked, because its size says little; shown, never alarms |
-| WAIVED | INFO | usual files a person has said are not due that day, from `watch/waivers.json` |
+| WAIVED | INFO | usual files a person has said are not due that day, from `watch/waivers.json` or `watch/regimes.json` |
+| CUTOFF_MOVED | INFO | a recorded schedule in `watch/regimes.json` sets a later cutoff for this day; the pace check then compares only with days of the same kind |
 | HISTORY_SHORT | WARN | fewer than 3 normal earlier days to compare with |
 
 FAIL wins, then ANOMALY (any WARN), then WAIT (files still due), then PASS. Every verdict is written to the decision log
@@ -39,6 +40,18 @@ When a usual file is not due on a day because of a known schedule change (for ex
 `"YYYY-MM-DD": {"tables": ["TABLE", ...], "note": "plain words"}`. The Checker then does not wait for those tables that day. Only
 "not due" is relaxed: an empty file, an unfinished download or any other table still counts. A bad entry stops the run with an error.
 Eric never writes this file. Rerunning `tools/shadow_day.py --day D` after adding an entry appends a new record; the latest wins.
+
+## Regimes (`watch/regimes.json`)
+A waiver covers one day. A regime covers a schedule that holds over a date range: `name`, `from`, optional `to`, optional `days`
+(`mon` to `sun`), then `not_due` (tables not expected in the morning) and/or `cutoff` (`HH:MM`), and a `note` saying who confirmed it.
+Example: weekend files land about 09:05, so the weekend cutoff is 09:30. Only "not due" and the cutoff change; empty files, unfinished
+downloads and size checks are unchanged. A bad entry, or two cutoffs on one day, stops the run with an error. Eric never writes this file.
+
+## Copy stamp: judging past the last event
+The audit log goes quiet once the morning files are in (about 07:35), so the last event says nothing about 08:00 or 12:00. When the
+VM copy also writes `events_latest.copied_at.txt` (the copy time), `refresh_audit_copy.py` records it beside the dated copy
+(`events_....meta.json`). Times up to the stamp are then judged: silence means nothing new arrived. A stamp in the future, before the
+last event or unreadable is ignored and said so. Without a stamp the old rule holds.
 
 ## Replay
 ```

@@ -18,6 +18,7 @@ A day counts as complete only if the event copy covers every check time (plus th
 from __future__ import annotations
 
 import hashlib
+import json
 import statistics
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
@@ -25,7 +26,7 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from watch.checker import ANOMALY, COPY_GRACE_MINUTES, FAIL, Verdict, evaluate, group_by_day, load_waivers
+from watch.checker import ANOMALY, COPY_GRACE_MINUTES, FAIL, Verdict, evaluate, group_by_day, rules_for
 from watch.events import Event
 
 DEFAULT_AS_OF = (time(7, 0), time(7, 20), time(8, 0), time(12, 0))
@@ -77,11 +78,40 @@ def latest_copy(folder: Path) -> Optional[Path]:
 _RANK = {"PASS": 0, "WAIT": 1, "ANOMALY": 2, "FAIL": 3}
 
 
-def judge_day(events: Sequence[Event], day: date, as_of_times: Sequence[time]) -> Dict[str, Any]:
+def meta_path(copy: Path) -> Path:
+    return copy.with_name(copy.stem + ".meta.json")
+
+
+def observed_until(copy: Path) -> Optional[datetime]:
+    """When the audit log was last seen, as recorded with the copy (MST). None if not recorded: then only events count."""
+    m = meta_path(copy)
+    if not m.exists():
+        return None
+    raw = json.loads(m.read_text(encoding="utf-8"))
+    value = raw.get("observed_until")
+    return datetime.fromisoformat(value) if isinstance(value, str) else None
+
+
+def write_observed(copy: Path, when: datetime) -> None:
+    meta_path(copy).write_text(
+        json.dumps({"observed_until": when.replace(microsecond=0).isoformat()}, sort_keys=True), encoding="utf-8"
+    )
+
+
+def covered_until(events: Sequence[Event], seen: Optional[datetime]) -> Optional[datetime]:
+    """How far the copy can be trusted: the later of its last event and the time the log was seen (silence then means nothing new)."""
+    last = max((e.ts for e in events), default=None)
+    if last is None:
+        return None
+    return max(last, seen) if seen is not None else last
+
+
+def judge_day(
+    events: Sequence[Event], day: date, as_of_times: Sequence[time], seen: Optional[datetime] = None
+) -> Dict[str, Any]:
     """Run the Checker at each time the copy covers. Returns verdict objects, unjudged times and completeness."""
-    data_end = max((e.ts for e in events), default=None)
+    data_end = covered_until(events, seen)
     days = group_by_day(events)
-    waivers = load_waivers()
     verdicts: List[Verdict] = []
     unjudged: List[str] = []
     for t in as_of_times:
@@ -89,7 +119,8 @@ def judge_day(events: Sequence[Event], day: date, as_of_times: Sequence[time]) -
         if data_end is None or moment > data_end + timedelta(minutes=COPY_GRACE_MINUTES) or day not in days:
             unjudged.append(f"{t:%H:%M}")
             continue
-        verdicts.append(evaluate(days, day, t, waived=waivers.get(day)))
+        waived, cutoff = rules_for(day)
+        verdicts.append(evaluate(days, day, t, waived=waived, cutoff=cutoff))
     return {"verdicts": verdicts, "unjudged": unjudged, "complete": not unjudged}
 
 

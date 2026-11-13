@@ -48,7 +48,7 @@ def run_day(
     now: datetime,
 ) -> shadow.DayRecord:
     read = read_events(events_path)
-    judged = shadow.judge_day(read.events, day, as_of_times)
+    judged = shadow.judge_day(read.events, day, as_of_times, seen=shadow.observed_until(events_path))
     verdicts: List[Verdict] = judged["verdicts"]
     out.mkdir(parents=True, exist_ok=True)
     playbook = operator.load_playbook()
