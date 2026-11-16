@@ -44,10 +44,15 @@ foreach ($line in Get-Content -LiteralPath "$Target\MANIFEST.sha256") {
 if ($bad) { throw "$bad file(s) do not match the manifest" }
 Write-Host "2. unpacked to $Target, every file matches the manifest"
 
-Push-Location $Target
-& $Python -m unittest discover -s tests -t . 2>&1 | Select-Object -Last 3
-$code = $LASTEXITCODE
-Pop-Location
+# Start-Process, not "& python 2>&1": Windows PowerShell 5.1 turns any line Python writes to stderr (unittest's normal output,
+# or a harmless warning) into an error under $ErrorActionPreference = 'Stop'.
+New-Item -ItemType Directory -Force -Path "$Target\sandbox\logs" | Out-Null
+$out = "$Target\sandbox\logs\install_tests_out.txt"
+$err = "$Target\sandbox\logs\install_tests.txt"
+$p = Start-Process -FilePath $Python -ArgumentList @('-m', 'unittest', 'discover', '-s', 'tests', '-t', '.') `
+    -WorkingDirectory $Target -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -Wait -PassThru
+$code = $p.ExitCode
+Get-Content -LiteralPath $err -Tail 3
 if ($code -ne 0) { throw "tests failed (exit $code); nothing registered" }
 Write-Host "3. tests passed"
 

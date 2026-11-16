@@ -156,7 +156,7 @@ class StrictAgentModeTest(unittest.TestCase):
         self.assertFalse(self.allowed("WebFetch", url="http://example.com"))
         self.assertFalse(self.allowed("Read", file_path="etl/pipeline.py"))
         self.assertFalse(self.allowed("Read", file_path="sandbox/runs/../inbox/PATIENT_MEASURE_1.txt"))
-        self.assertFalse(self.allowed("Read", file_path="C:\Windows\win.ini"))
+        self.assertFalse(self.allowed("Read", file_path=r"C:\Windows\win.ini"))
         self.assertFalse(self.allowed("Grep", pattern="x"))  # no path = whole project
         self.assertFalse(self.allowed("Glob", pattern="**/*.txt"))
 
