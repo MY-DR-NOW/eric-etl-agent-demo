@@ -1,0 +1,64 @@
+<#
+Install Eric on the VM in dry-run (mail mode "file": nothing is sent). Run in Windows PowerShell on the VM, by hand:
+
+    powershell -ExecutionPolicy Bypass -File install_eric_vm.ps1 -Zip <path to eric_vm_YYYYMMDD.zip> -Sha256 <hash from the build>
+
+What it does, in order, and it stops at the first failure:
+  1. Checks the zip's SHA-256 against -Sha256.
+  2. Unpacks to -Target (default C:\ERIC) and checks every file against MANIFEST.sha256.
+  3. Runs the test suite with -Python (default python). Any failure stops the install.
+  4. Registers two tasks, "ERIC VM 0810" and "ERIC VM 1210", running tools\run_eric_vm.bat as -User (default LIVN\svc-vbmtasks).
+     Windows asks for that account's password; this script never stores or prints it.
+It never touches C:\ETL_PROJECT, the ETL, the gate, the night control or any database. Rollback: Unregister-ScheduledTask for the two
+tasks, then delete -Target.
+#>
+param(
+    [Parameter(Mandatory = $true)][string]$Zip,
+    [Parameter(Mandatory = $true)][string]$Sha256,
+    [string]$Target = 'C:\ERIC',
+    [string]$Python = 'python',
+    [string]$User = 'LIVN\svc-vbmtasks',
+    [switch]$SkipTasks
+)
+$ErrorActionPreference = 'Stop'
+
+$got = (Get-FileHash -Algorithm SHA256 -LiteralPath $Zip).Hash.ToLower()
+if ($got -ne $Sha256.ToLower()) { throw "zip hash $got does not match the expected hash" }
+Write-Host "1. zip hash OK"
+
+if (Test-Path -LiteralPath $Target) {
+    $old = "$Target.before_$(Get-Date -Format yyyyMMdd_HHmmss)"
+    Write-Host "   existing $Target kept as $old (its sandbox is copied back after unpacking)"
+    Rename-Item -LiteralPath $Target -NewName (Split-Path $old -Leaf)
+}
+Expand-Archive -LiteralPath $Zip -DestinationPath $Target
+if ($old -and (Test-Path -LiteralPath "$old\sandbox")) { Copy-Item -LiteralPath "$old\sandbox" -Destination $Target -Recurse }
+$bad = 0
+foreach ($line in Get-Content -LiteralPath "$Target\MANIFEST.sha256") {
+    $hash, $rel = $line -split '  ', 2
+    $file = Join-Path $Target ($rel -replace '/', '\')
+    if (-not (Test-Path -LiteralPath $file) -or (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower() -ne $hash) {
+        Write-Host "   MISMATCH $rel"; $bad++
+    }
+}
+if ($bad) { throw "$bad file(s) do not match the manifest" }
+Write-Host "2. unpacked to $Target, every file matches the manifest"
+
+Push-Location $Target
+& $Python -m unittest discover -s tests -t . 2>&1 | Select-Object -Last 3
+$code = $LASTEXITCODE
+Pop-Location
+if ($code -ne 0) { throw "tests failed (exit $code); nothing registered" }
+Write-Host "3. tests passed"
+
+if ($SkipTasks) { Write-Host "4. tasks not registered (-SkipTasks)"; return }
+$cred = Get-Credential -UserName $User -Message "Password for $User (used only by Task Scheduler)"
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -StartWhenAvailable
+foreach ($run in @(@{Name = 'ERIC VM 0810'; At = '8:10am'; Check = '08:00'}, @{Name = 'ERIC VM 1210'; At = '12:10pm'; Check = '12:00'})) {
+    $action = New-ScheduledTaskAction -Execute "$Target\tools\run_eric_vm.bat" -Argument $run.Check -WorkingDirectory $Target
+    $trigger = New-ScheduledTaskTrigger -Daily -At $run.At
+    Register-ScheduledTask -TaskName $run.Name -Action $action -Trigger $trigger -Settings $settings `
+        -User $cred.UserName -Password $cred.GetNetworkCredential().Password -Force | Out-Null
+    Write-Host "4. registered $($run.Name) daily at $($run.At) as $($cred.UserName)"
+}
+Write-Host "Done. Mail mode is 'file' (nothing is sent) until watch\eric_mail.json is changed after go-live."

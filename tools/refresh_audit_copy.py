@@ -66,7 +66,7 @@ def _check(staged: Path, kind: str) -> Tuple[int, int, Dict[str, int], List[str]
     )
 
 
-def refresh(source: Path, dest: Path, now: datetime, kind: str = "events") -> int:
+def refresh(source: Path, dest: Path, now: datetime, kind: str = "events", stamp_now: bool = False) -> int:
     if not source.is_file():
         print("source file not found")
         return 2
@@ -79,7 +79,7 @@ def refresh(source: Path, dest: Path, now: datetime, kind: str = "events") -> in
             print(f"refused: {kept} line(s) kept, refused {refused or 0}; nothing saved")
             return 2
         last = last_or_none
-        seen = read_stamp(source, last, now)
+        seen = now if stamp_now else read_stamp(source, last, now)
         sha = sha256_file(staged)
         newest = latest_copy(dest, kind)
         if newest is not None and sha256_file(newest) == sha:
@@ -108,10 +108,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--source", type=Path, required=True)
     ap.add_argument("--kind", choices=["events", "loads"], default="events")
+    ap.add_argument(
+        "--stamp-now",
+        action="store_true",
+        help="the source is the live log itself (on the VM), so it was seen up to now; no stamp file needed",
+    )
     ap.add_argument("--dest", type=Path)
     args = ap.parse_args(argv)
     dest = args.dest or ROOT / "sandbox" / ("audit_copy" if args.kind == "events" else "load_copy")
-    return refresh(args.source, dest, datetime.now(), args.kind)
+    return refresh(args.source, dest, datetime.now(), args.kind, args.stamp_now)
 
 
 if __name__ == "__main__":
