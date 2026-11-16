@@ -6,6 +6,7 @@ import logging
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from typing import List
 
@@ -63,7 +64,7 @@ class PipelineTest(unittest.TestCase):
         return run_pipeline(Config(self.inbox, self.db, **kw))  # type: ignore[arg-type]
 
     def query(self, sql: str) -> list:
-        with sqlite3.connect(str(self.db)) as conn:
+        with closing(sqlite3.connect(str(self.db))) as conn, conn:
             return conn.execute(sql).fetchall()
 
     def test_loads_valid_rows(self) -> None:

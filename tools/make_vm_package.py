@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import List, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = ("approved_sources.json", "README.md", "pyproject.toml")
+FILES = ("approved_sources.json", "README.md", "pyproject.toml", ".gitattributes")
 FOLDERS = ("docs", "etl", "synthetic_data", "tests", "tools", "vm", "watch")
 SKIP_PARTS = {"__pycache__", ".mypy_cache", ".ruff_cache", "sandbox", "data"}
 SKIP_SUFFIXES = {".pyc", ".pyo", ".db", ".tmp"}

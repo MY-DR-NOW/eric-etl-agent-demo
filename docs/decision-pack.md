@@ -56,7 +56,8 @@ Also found by Eric but outside the scored mornings: `MDN_FULL__CLARITY_DEP_2` fa
 | Owner and on-call for a "Problem" brief | Amaan | name a backup for leave and weekends |
 
 ### Go-live criteria for the VM move ("fully verified")
-Proposed; to be confirmed by Vaibhavi.
+Approved by Vaibhavi 2026-11-16. The VM dry-run (item 4) may start this week, in parallel with the weekday count.
+The Eric e-mail list holds only Amaan for now (set on the VM only, not in the repo).
 1. At least 10 weekday shadow days after tuning (from 11/14) with 0 missed problems.
 2. At most 1 false alarm a week over those days.
 3. The dead-man check all OK on every one of those days (no missed copy, run or brief).

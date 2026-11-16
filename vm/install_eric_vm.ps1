@@ -44,10 +44,15 @@ foreach ($line in Get-Content -LiteralPath "$Target\MANIFEST.sha256") {
 if ($bad) { throw "$bad file(s) do not match the manifest" }
 Write-Host "2. unpacked to $Target, every file matches the manifest"
 
-Push-Location $Target
-& $Python -m unittest discover -s tests -t . 2>&1 | Select-Object -Last 3
-$code = $LASTEXITCODE
-Pop-Location
+# Start-Process, not "& python 2>&1": Windows PowerShell 5.1 turns any line Python writes to stderr (unittest's normal output,
+# or a harmless warning) into an error under $ErrorActionPreference = 'Stop'.
+New-Item -ItemType Directory -Force -Path "$Target\sandbox\logs" | Out-Null
+$out = "$Target\sandbox\logs\install_tests_out.txt"
+$err = "$Target\sandbox\logs\install_tests.txt"
+$p = Start-Process -FilePath $Python -ArgumentList @('-m', 'unittest', 'discover', '-s', 'tests', '-t', '.') `
+    -WorkingDirectory $Target -RedirectStandardOutput $out -RedirectStandardError $err -NoNewWindow -Wait -PassThru
+$code = $p.ExitCode
+Get-Content -LiteralPath $err -Tail 3
 if ($code -ne 0) { throw "tests failed (exit $code); nothing registered" }
 Write-Host "3. tests passed"
 
@@ -55,7 +60,7 @@ if ($SkipTasks) { Write-Host "4. tasks not registered (-SkipTasks)"; return }
 $cred = Get-Credential -UserName $User -Message "Password for $User (used only by Task Scheduler)"
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -StartWhenAvailable
 foreach ($run in @(@{Name = 'ERIC VM 0810'; At = '8:10am'; Check = '08:00'}, @{Name = 'ERIC VM 1210'; At = '12:10pm'; Check = '12:00'})) {
-    $action = New-ScheduledTaskAction -Execute "$Target\tools\run_eric_vm.bat" -Argument $run.Check -WorkingDirectory $Target
+    $action = New-ScheduledTaskAction -Execute "$Target\tools\run_eric_vm.bat" -Argument ('{0} "{1}"' -f $run.Check, $Python) -WorkingDirectory $Target
     $trigger = New-ScheduledTaskTrigger -Daily -At $run.At
     Register-ScheduledTask -TaskName $run.Name -Action $action -Trigger $trigger -Settings $settings `
         -User $cred.UserName -Password $cred.GetNetworkCredential().Password -Force | Out-Null
