@@ -47,14 +47,21 @@ Also found by Eric but outside the scored mornings: `MDN_FULL__CLARITY_DEP_2` fa
 | It is tested | 335 automated tests, 5 required CI checks (lint, types, tests on Python 3.8 and 3.12, secret scan) |
 | It does not touch the pipeline | reads copies only; no database login; no change to the ETL, gate or night control |
 
-## 5. What Level 1 needs (owners to confirm)
-| Need | Why | Owner |
+## 5. What Level 1 needs (answered by Vaibhavi, 2026-11-16)
+| Need | Answer | Still to do |
 |---|---|---|
-| Run the VM copy and Eric's tasks as `LIVN\svc-vbmtasks` | today the copies are by hand and the tasks need Amaan's laptop on | Vaibhavi |
-| A folder for Eric on the VM | run beside the storage monitor, not on a laptop | Vaibhavi |
-| Sender mailbox and recipients for the brief and alerts | reuse the storage monitor's mail setup | Vaibhavi, IT |
-| A named reviewer for privacy and security | sign off the data flow in section 4 | IT and Data team |
-| A business owner and an on-call person | who acts on a "Problem" brief | Data team lead |
+| Run Eric on the VM as `LIVN\svc-vbmtasks`, with its own folder | Yes, once Eric is fully verified and confirmed working well | meet the go-live criteria below, then install |
+| Sender and recipients for the brief and alerts | A separate email list for Eric | create the list (members, owner); confirm the sender mailbox |
+| Privacy and security review | Amaan | written review of section 4; a second reader is recommended because Amaan also built Eric |
+| Owner and on-call for a "Problem" brief | Amaan | name a backup for leave and weekends |
+
+### Go-live criteria for the VM move ("fully verified")
+Proposed; to be confirmed by Vaibhavi.
+1. At least 10 weekday shadow days after tuning (from 11/14) with 0 missed problems.
+2. At most 1 false alarm a week over those days.
+3. The dead-man check all OK on every one of those days (no missed copy, run or brief).
+4. One week on the VM in dry-run (Eric runs as the service account and writes its brief to a file, sends nothing), matching the laptop.
+5. Amaan's written privacy and security review done.
 
 ## 6. Cost
 - Model use: DeepSeek on metadata only, a few short prompts a day; cents per day. The template writer works with no model at all.
