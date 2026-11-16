@@ -55,7 +55,7 @@ if ($SkipTasks) { Write-Host "4. tasks not registered (-SkipTasks)"; return }
 $cred = Get-Credential -UserName $User -Message "Password for $User (used only by Task Scheduler)"
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -StartWhenAvailable
 foreach ($run in @(@{Name = 'ERIC VM 0810'; At = '8:10am'; Check = '08:00'}, @{Name = 'ERIC VM 1210'; At = '12:10pm'; Check = '12:00'})) {
-    $action = New-ScheduledTaskAction -Execute "$Target\tools\run_eric_vm.bat" -Argument $run.Check -WorkingDirectory $Target
+    $action = New-ScheduledTaskAction -Execute "$Target\tools\run_eric_vm.bat" -Argument ('{0} "{1}"' -f $run.Check, $Python) -WorkingDirectory $Target
     $trigger = New-ScheduledTaskTrigger -Daily -At $run.At
     Register-ScheduledTask -TaskName $run.Name -Action $action -Trigger $trigger -Settings $settings `
         -User $cred.UserName -Password $cred.GetNetworkCredential().Password -Force | Out-Null
