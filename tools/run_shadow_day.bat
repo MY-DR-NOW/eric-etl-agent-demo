@@ -15,6 +15,7 @@ if defined ERIC_LOADS_SOURCE python tools\refresh_audit_copy.py --kind loads --s
 python tools\shadow_day.py --also-yesterday >> sandbox\logs\shadow.log 2>&1
 set ERIC_EXIT=%ERRORLEVEL%
 python tools\morning_brief.py --at 12:00 >> sandbox\logs\shadow.log 2>&1
+python tools\eric_today.py --at 12:00 >> sandbox\logs\shadow.log 2>&1
 echo %DATE% %TIME% shadow exit=%ERIC_EXIT% >> sandbox\logs\shadow.log
 popd
 exit /b %ERIC_EXIT%

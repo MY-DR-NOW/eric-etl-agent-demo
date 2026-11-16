@@ -102,7 +102,13 @@ def load_findings(
             )
         )
     done = len(arrived & loaded)
-    out.append(Finding("LOADED_SO_FAR", "INFO", f"{done} of {len(arrived)} arrived file(s) loaded by {as_of:%H:%M}"))
+    out.append(
+        Finding(
+            "LOADED_SO_FAR",
+            "INFO",
+            f"{done} of {len(arrived)} file(s) that arrived today (usual or not) were loaded by {as_of:%H:%M}",
+        )
+    )
     return out
 
 

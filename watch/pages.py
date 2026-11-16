@@ -42,6 +42,7 @@ CODE_WORDS = {
 RISK_WORDS = {"low": "Low risk", "medium": "Medium risk", "high": "High risk"}
 
 NAV = (
+    ("today", "Eric today", "../today/today.html"),
     ("replay", "Mornings replayed", "../replay/replay.html"),
     ("scorecard", "Scorecard", "../shadow/scorecard.html"),
     ("reports", "Written reports", "../reports/reports.html"),
