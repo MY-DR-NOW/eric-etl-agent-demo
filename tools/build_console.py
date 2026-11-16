@@ -17,6 +17,7 @@ import json
 import sqlite3
 import sys
 import webbrowser
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -108,7 +109,7 @@ def row_count(db: Path, table: str) -> Optional[int]:
     if not db.exists():
         return None
     try:
-        with sqlite3.connect(str(db)) as conn:
+        with closing(sqlite3.connect(str(db))) as conn, conn:
             return int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])  # noqa: S608 (fixed table names)
     except sqlite3.Error:
         return None

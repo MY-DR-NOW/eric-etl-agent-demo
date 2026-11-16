@@ -146,7 +146,7 @@ class FailureHandlingTest(unittest.TestCase):
         self.assertEqual(self.run_all().status, "SUCCESS")
         (self.inbox / "a.txt").unlink()
         # The disk "fills up" while the second file merges into PROD.
-        with sqlite3.connect(str(self.prod)) as c:
+        with closing(sqlite3.connect(str(self.prod))) as c, c:
             c.execute(
                 "CREATE TRIGGER disk_full BEFORE INSERT ON patient_measure"
                 " BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END"
@@ -160,7 +160,7 @@ class FailureHandlingTest(unittest.TestCase):
         self.assertEqual(count(self.stg, "stg_patient_measure", "source_file = 'b.txt'"), 0)  # STG matches PROD
         self.assertEqual(count(self.prod, "etl_file_registry", "status = 'FAILED'"), 1)
         # Space comes back: the same file loads once, with no duplicate staged rows.
-        with sqlite3.connect(str(self.prod)) as c:
+        with closing(sqlite3.connect(str(self.prod))) as c, c:
             c.execute("DROP TRIGGER disk_full")
         self.assertEqual(self.run_all().status, "SUCCESS")
         self.assertEqual(count(self.prod, "patient_measure"), 20)
@@ -265,7 +265,7 @@ class OddFileTest(unittest.TestCase):
         second = row("SYN0001", Payer="Synthetic Health Plan B")
         r = self.load("\n".join([HEADER, first, second]).encode("utf-8"))
         self.assertEqual(r.status, "SUCCESS")
-        with sqlite3.connect(str(self.prod)) as c:
+        with closing(sqlite3.connect(str(self.prod))) as c, c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM patient_measure").fetchone(), (1,))
             self.assertEqual(c.execute("SELECT Payer FROM patient_measure").fetchone(), ("Synthetic Health Plan B",))
 
@@ -275,7 +275,7 @@ class OddFileTest(unittest.TestCase):
             "\n".join([HEADER, row("SYN0001", Payer="Synthetic Health Plan B", as_of="2026-11-01")]).encode()
         )
         run_pipeline(Config(self.inbox, self.prod))
-        with sqlite3.connect(str(self.prod)) as c:
+        with closing(sqlite3.connect(str(self.prod))) as c, c:
             self.assertEqual(c.execute("SELECT Payer FROM patient_measure").fetchone(), ("Synthetic Health Plan A",))
 
     def test_a_very_long_line_is_rejected_as_one_bad_row_not_a_crash(self) -> None:
@@ -288,7 +288,7 @@ class OddFileTest(unittest.TestCase):
     def test_a_row_with_too_few_fields_is_rejected_by_line_and_column_count_only(self) -> None:
         r = self.load("\n".join([HEADER] + [row(f"SYN{i:04d}") for i in range(30)] + ["SYN9|only|three"]).encode())
         self.assertEqual((r.status, r.bad_rows), ("SUCCESS", 1))
-        with sqlite3.connect(str(self.prod)) as c:
+        with closing(sqlite3.connect(str(self.prod))) as c, c:
             reasons = [x[0] for x in c.execute("SELECT reason FROM etl_rejected_row")]
         self.assertEqual(reasons, [f"expected {len(COLUMNS)} fields, got 3"])
 

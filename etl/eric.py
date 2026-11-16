@@ -29,6 +29,7 @@ import logging
 import shutil
 import sqlite3
 import sys
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
@@ -70,7 +71,7 @@ class Sandbox:
 def _loaded_hashes(prod_db: Path) -> Set[str]:
     if not prod_db.exists():
         return set()
-    with sqlite3.connect(str(prod_db)) as conn:
+    with closing(sqlite3.connect(str(prod_db))) as conn, conn:
         try:
             rows = conn.execute("SELECT file_hash FROM etl_file_registry WHERE status = 'SUCCESS'").fetchall()
         except sqlite3.OperationalError:
@@ -79,7 +80,7 @@ def _loaded_hashes(prod_db: Path) -> Set[str]:
 
 
 def _rejects(prod_db: Path, run_id: int) -> List[Dict[str, Any]]:
-    with sqlite3.connect(str(prod_db)) as conn:
+    with closing(sqlite3.connect(str(prod_db))) as conn, conn:
         rows = conn.execute(
             "SELECT file_name, line_no, reason FROM etl_rejected_row WHERE run_id = ? ORDER BY file_name, line_no",
             (run_id,),

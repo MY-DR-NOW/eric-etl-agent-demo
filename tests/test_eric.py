@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-from unittest import mock
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
+from unittest import mock
 
 from etl.alerts import AlertBlocked, render
 from etl.eric import run_cycle
@@ -47,9 +48,9 @@ class EricCycleTest(unittest.TestCase):
         summary, code = run_cycle(self.sb)
         self.assertEqual((summary["status"], code), ("SUCCESS", 0))
         self.assertEqual(self.alerts(), ["FILE_RECEIVED.txt", "RUN_COMPLETE.txt"])
-        with sqlite3.connect(str(self.sb / "stg.db")) as c:
+        with closing(sqlite3.connect(str(self.sb / "stg.db"))) as c, c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM stg_patient_measure").fetchone(), (40,))
-        with sqlite3.connect(str(self.sb / "prod.db")) as c:
+        with closing(sqlite3.connect(str(self.sb / "prod.db"))) as c, c:
             self.assertEqual(c.execute("SELECT COUNT(*) FROM patient_measure").fetchone(), (40,))
             self.assertEqual(c.execute("SELECT COUNT(*) FROM stg_patient_measure").fetchone(), (0,))
         self.assertEqual(list((self.sb / "work" / "raw").iterdir()), [])  # work copies cleaned up
