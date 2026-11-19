@@ -10,6 +10,8 @@ if not "%~2"=="" set ERIC_PYTHON=%~2
 if not defined ERIC_PYTHON set ERIC_PYTHON=python
 if not defined ERIC_AUDIT_LOG set ERIC_AUDIT_LOG=C:\ETL_PROJECT\file_audit\events.jsonl
 if not defined ERIC_ETL_LOG set ERIC_ETL_LOG=C:\ETL_PROJECT\logs\etl_log.csv
+rem Mail settings live outside C:\ERIC so a reinstall keeps them. Missing file = file mode (nothing sent).
+if not defined ERIC_MAIL_SETTINGS set ERIC_MAIL_SETTINGS=C:\ERIC_config\eric_mail.json
 if not defined ERIC_SHARE_FEED set ERIC_SHARE_FEED=\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\audit_feed
 if not exist sandbox\logs mkdir sandbox\logs
 if not exist sandbox\feed mkdir sandbox\feed

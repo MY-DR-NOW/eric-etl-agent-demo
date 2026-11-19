@@ -1,9 +1,11 @@
 """Mail (off by default, never leaks the password), the send-once rule, --stamp-now and the VM package."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from datetime import date, datetime, time
 from pathlib import Path
@@ -158,6 +160,28 @@ class StampNowAndPackageTest(unittest.TestCase):
             self.assertIn("watch/eric_mail.json", names)
             self.assertFalse([n for n in names if n.startswith(("sandbox/", "data/")) or "__pycache__" in n])
             self.assertEqual(len(manifest.splitlines()), len(names) - 1)
+
+
+class SettingsLocationTest(unittest.TestCase):
+    def test_env_var_picks_a_settings_file_outside_the_code_folder(self) -> None:
+        d = Path(tempfile.mkdtemp())
+        p = d / "eric_mail.json"
+        p.write_text(
+            json.dumps({"mode": "file", "recipients": [], "send_on": ["FAIL"], "smtp_config": ""}), encoding="utf-8"
+        )
+        with mock.patch.dict(os.environ, {"ERIC_MAIL_SETTINGS": str(p)}):
+            self.assertEqual(mailer.settings_path(), p)
+            self.assertEqual(mailer.load_settings().send_on, ("FAIL",))
+
+    def test_no_env_var_uses_the_file_next_to_the_code(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ERIC_MAIL_SETTINGS", None)
+            self.assertEqual(mailer.settings_path(), mailer.SETTINGS_FILE)
+
+    def test_missing_file_is_file_mode_and_sends_nothing(self) -> None:
+        with mock.patch.dict(os.environ, {"ERIC_MAIL_SETTINGS": str(Path(tempfile.mkdtemp()) / "none.json")}):
+            s = mailer.load_settings()
+        self.assertEqual((s.mode, s.recipients), ("file", ()))
 
 
 if __name__ == "__main__":
