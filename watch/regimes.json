@@ -10,6 +10,17 @@
       ],
       "cutoff": "09:30",
       "note": "Weekend files land about 09:05 (11/07, 11/08). Amaan recorded both weekends as no problem on 11/10."
+    },
+    {
+      "name": "Monday ProviderDim is small by design",
+      "from": "2026-11-02",
+      "days": [
+        "mon"
+      ],
+      "small_ok": [
+        "MDN__ProviderDim"
+      ],
+      "note": "Weekly Monday ProviderDim file is about 10 KB (11/02, 11/09 and 11/16; the 11/16 file arrived 11/18). Amaan confirmed 11/19 it is the normal weekly pattern; written confirmation from the feed owner still to come."
     }
   ]
 }

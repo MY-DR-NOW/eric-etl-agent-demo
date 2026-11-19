@@ -167,5 +167,37 @@ class CopyStampTest(unittest.TestCase):
         self.assertTrue(newest.name.endswith(".jsonl"))
 
 
+class SmallByDesignTest(unittest.TestCase):
+    def test_small_ok_is_read_and_only_on_its_days(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            path = write(
+                Path(d) / "r.json",
+                {"regimes": [{"name": "n", "from": "2026-11-02", "days": ["mon"], "small_ok": ["T000"], "note": "x"}]},
+            )
+            regs = checker.load_regimes(path)
+        self.assertEqual(checker.small_ok_for(MON, regs), {"T000"})
+        self.assertEqual(checker.small_ok_for(date(2026, 11, 10), regs), set())
+        self.assertEqual(checker.small_ok_for(date(2026, 10, 26), regs), set())
+
+    def test_small_ok_alone_is_a_valid_entry(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            path = write(
+                Path(d) / "r.json",
+                {"regimes": [{"name": "n", "from": "2026-11-02", "small_ok": ["T000"], "note": "x"}]},
+            )
+            self.assertEqual(len(checker.load_regimes(path)), 1)
+
+    def test_small_file_on_its_day_is_info_and_elsewhere_still_warns(self) -> None:
+        hist = make_history(date(2026, 11, 1), 8)
+        today = [event(MON, "07:30", t) for t in TABLES[1:]] + [event(MON, "07:30", "T000", size=100)]
+        days = checker.group_by_day(hist + today)
+        plain = checker.evaluate(days, MON, time(8, 0), small_ok=[])
+        self.assertIn("SIZE_SHORT", plain.codes())
+        allowed = checker.evaluate(days, MON, time(8, 0), small_ok=["T000"])
+        self.assertNotIn("SIZE_SHORT", allowed.codes())
+        self.assertIn("SIZE_SMALL_EXPECTED", [f.code for f in allowed.findings])
+        self.assertNotIn(allowed.verdict, (checker.ANOMALY, checker.FAIL))
+
+
 if __name__ == "__main__":
     unittest.main()
