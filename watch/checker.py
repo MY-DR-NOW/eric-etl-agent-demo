@@ -132,12 +132,23 @@ def _same_daytype(d: date, other: date) -> bool:
     return (d.weekday() >= 5) == (other.weekday() >= 5)
 
 
+def small_ok_for(day: date, regimes: Optional[Sequence[Regime]] = None) -> Set[str]:
+    """Tables a recorded schedule says are small by design on `day` (see the small_ok field in regimes.json)."""
+    regimes = load_regimes() if regimes is None else regimes
+    out: Set[str] = set()
+    for r in regimes:
+        if r.covers(day):
+            out.update(r.small_ok)
+    return out
+
+
 def evaluate(
     days: Dict[date, List[Event]],
     day: date,
     as_of: time,
     cutoff: time = CUTOFF,
     waived: Optional[Sequence[str]] = None,
+    small_ok: Optional[Sequence[str]] = None,
 ) -> Verdict:
     """Judge `day` using only events at or before `as_of` on that day, against earlier normal days.
 
@@ -285,6 +296,8 @@ def evaluate(
 
     # File sizes against each table's usual size.
     short: List[str] = []
+    expected_small: List[str] = []
+    small = set(small_ok_for(day) if small_ok is None else small_ok)
     grown: List[str] = []
     unstable: List[str] = []
     for t, e in arrivals.items():
@@ -294,7 +307,10 @@ def evaluate(
             if max(sizes) > VOLATILE_RATIO * min(sizes):
                 unstable.append(t)
             elif e.size_bytes < SHORT_RATIO * min(sizes):
-                short.append(t)
+                if t in small:
+                    expected_small.append(t)
+                else:
+                    short.append(t)
             elif e.size_bytes > GROWTH_RATIO * max(sizes):
                 grown.append(t)
     if unstable:
@@ -313,6 +329,15 @@ def evaluate(
                 "WARN",
                 f"{len(short)} file(s) under half the smallest recent copy: {_names(short)}",
                 tuple(sorted(short)),
+            )
+        )
+    if expected_small:
+        findings.append(
+            Finding(
+                "SIZE_SMALL_EXPECTED",
+                "INFO",
+                f"{len(expected_small)} file(s) small as recorded for this weekday: {_names(expected_small)}",
+                tuple(sorted(expected_small)),
             )
         )
     if grown:
@@ -379,6 +404,7 @@ class Regime:
     not_due: Tuple[str, ...]
     cutoff: Optional[time]
     note: str
+    small_ok: Tuple[str, ...] = ()  # tables whose small size is expected on these days (reported as INFO)
 
     def covers(self, day: date) -> bool:
         if day < self.start or (self.end is not None and day > self.end):
@@ -415,9 +441,14 @@ def load_regimes(path: Path = REGIMES_FILE) -> List[Regime]:
         if entry.get("cutoff"):
             h, m = str(entry["cutoff"]).split(":")
             cutoff = time(int(h), int(m))
-        if not not_due and cutoff is None:
-            raise ValueError(f"{where}: sets neither not_due nor cutoff, so it does nothing")
-        out.append(Regime(name, start, end, tuple(_WEEKDAYS[d] for d in days), tuple(not_due), cutoff, note))
+        small_ok = entry.get("small_ok", [])
+        if not isinstance(small_ok, list) or not all(isinstance(t, str) and t for t in small_ok):
+            raise ValueError(f"{where}: small_ok must be a list of table names")
+        if not not_due and cutoff is None and not small_ok:
+            raise ValueError(f"{where}: sets no not_due, cutoff or small_ok, so it does nothing")
+        out.append(
+            Regime(name, start, end, tuple(_WEEKDAYS[d] for d in days), tuple(not_due), cutoff, note, tuple(small_ok))
+        )
     return out
 
 
