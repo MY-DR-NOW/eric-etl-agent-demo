@@ -11,6 +11,7 @@ file, a log or an error message. STARTTLS with a verified certificate is require
 from __future__ import annotations
 
 import json
+import os
 import re
 import smtplib
 import ssl
@@ -20,7 +21,16 @@ from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+# Default settings file: next to the code. On the VM run_eric_vm.bat points ERIC_MAIL_SETTINGS at a file
+# outside C:\ERIC, so a reinstall never overwrites the recipients or the send switch.
 SETTINGS_FILE = Path(__file__).with_name("eric_mail.json")
+
+
+def settings_path() -> Path:
+    """The settings file in use now: ERIC_MAIL_SETTINGS if set, else watch/eric_mail.json."""
+    return Path(os.environ.get("ERIC_MAIL_SETTINGS") or SETTINGS_FILE)
+
+
 MODES = {"file", "send"}
 SEND_ON = {"FAIL", "ANOMALY", "WAIT", "PASS", "DEADMAN"}
 _ADDR_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
@@ -37,8 +47,9 @@ class MailSettings:
     smtp_config: str
 
 
-def load_settings(path: Path = SETTINGS_FILE) -> MailSettings:
+def load_settings(path: Optional[Path] = None) -> MailSettings:
     """Strict: a bad mode, address or trigger is an error, never silently ignored. Missing file = file mode, no recipients."""
+    path = settings_path() if path is None else path
     if not path.exists():
         return MailSettings("file", (), ("FAIL", "ANOMALY", "DEADMAN"), "")
     raw = json.loads(path.read_text(encoding="utf-8"))
