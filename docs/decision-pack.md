@@ -51,9 +51,9 @@ Also found by Eric but outside the scored mornings: `MDN_FULL__CLARITY_DEP_2` fa
 | Need | Answer | Still to do |
 |---|---|---|
 | Run Eric on the VM as `LIVN\svc-vbmtasks`, with its own folder | Yes, once Eric is fully verified and confirmed working well | meet the go-live criteria below, then install |
-| Sender and recipients for the brief and alerts | A separate email list for Eric | create the list (members, owner); confirm the sender mailbox |
-| Privacy and security review | Amaan | written review of section 4; a second reader is recommended because Amaan also built Eric |
-| Owner and on-call for a "Problem" brief | Amaan | name a backup for leave and weekends |
+| Sender and recipients for the brief and alerts | A separate email list for Eric | Confirmed 11/19: only Amaan on the list for now, set on the VM only (not in the repo) |
+| Privacy and security review | Amaan | Signed off by Amaan 11/19 (draft in docs/privacy-security-review-draft.md). A second reader was not used, by Amaan's decision |
+| Owner and on-call for a "Problem" brief | Amaan | Backup confirmed 11/19: Vaibhavi |
 
 ### Go-live criteria for the VM move ("fully verified")
 Approved by Vaibhavi 2026-11-16. The VM dry-run (item 4) may start this week, in parallel with the weekday count.
