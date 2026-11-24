@@ -25,7 +25,9 @@ from typing import Dict, Iterable, List, Optional, Sequence
 
 LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}), ([A-Z_]+), ([A-Z_]+), (.*)$")
 STAMP = r"__(\d{4})_(\d{2})_(\d{2})_\d{2}_\d{2}_\d{2}(?:_part\d+)?\.txt"
-LIMIT = re.compile(r"\b1092[89]\b|request limit", re.IGNORECASE)  # SQL request limit; only this word is kept, never the text
+LIMIT = re.compile(
+    r"\b1092[89]\b|request limit", re.IGNORECASE
+)  # SQL request limit; only this word is kept, never the text
 NAME = re.compile(r"(MDN(?:_FULL)?__[A-Za-z0-9_]+?)" + STAMP)
 COMPLETED = re.compile(r"^Completed (MDN(?:_FULL)?__[A-Za-z0-9_]+?" + STAMP + ")")
 

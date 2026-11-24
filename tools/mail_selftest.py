@@ -65,7 +65,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"mail settings refused: {exc}")
         return 2
     if settings.mode != "send":
-        print("mail mode is 'file': nothing will be sent. Set mode to 'send' in the mail settings, then run this again.")
+        print(
+            "mail mode is 'file': nothing will be sent. Set mode to 'send' in the mail settings, then run this again."
+        )
     return 0 if run(ROOT, datetime.now(), settings, mailer.smtp_transport) else 1
 
 

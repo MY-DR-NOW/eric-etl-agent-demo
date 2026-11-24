@@ -105,7 +105,12 @@ class TaskDriftTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         try:
             root = Path(tmp.name)
-            got = {n: (ok, t) for n, ok, t in deadman.run_checks(root, NOW, time(12, 0), 3, None, ["EPIC File Audit: task is Disabled"])}
+            got = {
+                n: (ok, t)
+                for n, ok, t in deadman.run_checks(
+                    root, NOW, time(12, 0), 3, None, ["EPIC File Audit: task is Disabled"]
+                )
+            }
             self.assertFalse(got["vm tasks"][0])
             ok_got = {n: ok for n, ok, _ in deadman.run_checks(root, NOW, time(12, 0), 3, None, [])}
             self.assertTrue(ok_got["vm tasks"])
@@ -144,7 +149,12 @@ class LoadReasonTest(unittest.TestCase):
             p.write_text(
                 "\n".join(
                     json.dumps(x)
-                    for x in (base, {**base, "reason": "REQUEST_LIMIT"}, {**base, "reason": "Msg 10928 SELECT x"}, {**base, "extra": 1})
+                    for x in (
+                        base,
+                        {**base, "reason": "REQUEST_LIMIT"},
+                        {**base, "reason": "Msg 10928 SELECT x"},
+                        {**base, "extra": 1},
+                    )
                 )
                 + "\n",
                 encoding="utf-8",
@@ -213,7 +223,12 @@ class DeadmanGapOnScorecardTest(unittest.TestCase):
         try:
             p = Path(tmp.name) / "history.jsonl"
             rows = [
-                {"ts": "2026-11-23 08:30", "day": "2026-11-23", "ok": False, "problems": ["audit copy", "arrivals today"]},
+                {
+                    "ts": "2026-11-23 08:30",
+                    "day": "2026-11-23",
+                    "ok": False,
+                    "problems": ["audit copy", "arrivals today"],
+                },
                 {"ts": "2026-11-23 12:30", "day": "2026-11-23", "ok": True, "problems": []},
                 {"ts": "2026-11-24 08:30", "day": "2026-11-24", "ok": False, "problems": ["audit copy"]},
             ]
@@ -226,9 +241,23 @@ class DeadmanGapOnScorecardTest(unittest.TestCase):
 
     def test_scorecard_counts_gap_days_without_changing_the_class(self) -> None:
         rec = {
-            "day": "2026-11-23", "worst": "PASS", "first_flag": None, "complete": True, "proposals": 0, "reports": {}, "results": [],
+            "day": "2026-11-23",
+            "worst": "PASS",
+            "first_flag": None,
+            "complete": True,
+            "proposals": 0,
+            "reports": {},
+            "results": [],
         }
-        out = {"2026-11-23": {"real_problem": False, "touches": 0, "note": "", "first_notice": None, "real_first_load": None}}
+        out = {
+            "2026-11-23": {
+                "real_problem": False,
+                "touches": 0,
+                "note": "",
+                "first_notice": None,
+                "real_first_load": None,
+            }
+        }
         card = shadow.scorecard({"2026-11-23": rec}, out, deadman={"2026-11-23": ["audit copy"]})
         self.assertEqual(card["deadman_gap_days"], 1)
         self.assertEqual(card["rows"][0]["class"], "quiet day")

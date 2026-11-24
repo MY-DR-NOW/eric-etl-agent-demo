@@ -26,7 +26,9 @@ class SkipNonTableNamesTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def write_src(self, lines: list) -> None:
-        self.src.write_text("\n".join(x if isinstance(x, str) else json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+        self.src.write_text(
+            "\n".join(x if isinstance(x, str) else json.dumps(x) for x in lines) + "\n", encoding="utf-8"
+        )
 
     def copies(self) -> list:
         return sorted(self.dest.glob("events_*.jsonl")) if self.dest.exists() else []
@@ -61,7 +63,9 @@ class SkipNonTableNamesTest(unittest.TestCase):
         self.assertEqual(self.copies(), [])
 
     def test_any_other_bad_line_still_refuses_the_whole_copy(self) -> None:
-        self.write_src([line("2026-11-23 23:24:00", TABLES[0]), line("2026-11-23 23:18:46", "task_list.txt"), "this is not json"])
+        self.write_src(
+            [line("2026-11-23 23:24:00", TABLES[0]), line("2026-11-23 23:18:46", "task_list.txt"), "this is not json"]
+        )
         self.assertEqual(refresh_audit_copy.refresh(self.src, self.dest, NOW), 2)
         self.assertEqual(self.copies(), [])
 

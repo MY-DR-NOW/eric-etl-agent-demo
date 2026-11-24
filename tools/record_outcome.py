@@ -41,7 +41,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if refusal:
         print("not saved: " + refusal)
         return 2
-    note = "CORRECTION: " + args.replace_reason + ("; " + args.note if args.note else "") if args.replace_reason.strip() else args.note
+    note = (
+        "CORRECTION: " + args.replace_reason + ("; " + args.note if args.note else "")
+        if args.replace_reason.strip()
+        else args.note
+    )
     try:
         entry = outcomes.make_entry(
             args.day,

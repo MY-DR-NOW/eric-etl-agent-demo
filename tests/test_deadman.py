@@ -57,7 +57,9 @@ class DeadmanTest(unittest.TestCase):
         self.chain_ran()
         got = self.result()
         self.assertTrue(all(ok for ok, _ in got.values()), got)
-        self.assertEqual(set(got), {"audit copy", "arrivals today", "load list", "shadow run", "brief", "open failures"})
+        self.assertEqual(
+            set(got), {"audit copy", "arrivals today", "load list", "shadow run", "brief", "open failures"}
+        )
 
     def test_copy_without_stamp_from_the_morning_is_stale_at_1230(self) -> None:
         self.audit("2026-11-13 14:30:00")  # last event 07:30 MST, no stamp

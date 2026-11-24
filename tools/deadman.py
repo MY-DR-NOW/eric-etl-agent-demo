@@ -21,7 +21,7 @@ import json
 import sys
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -33,8 +33,8 @@ from watch.loads import Load, load_covered, read_loads  # noqa: E402
 
 GRACE = timedelta(minutes=5)
 ARRIVAL_STAGES = ("SFTP", "SDRIVE", "PRELOAD")  # audit stages that record a file arriving
-ARRIVALS_BY = time(9, 0)                         # on a weekday, some arrival must be on record by now
-MAIL_PROOF_DAYS = 7                              # in send mode a successful test message is needed this recently
+ARRIVALS_BY = time(9, 0)  # on a weekday, some arrival must be on record by now
+MAIL_PROOF_DAYS = 7  # in send mode a successful test message is needed this recently
 Check = Tuple[str, bool, str]  # name, ok, plain words
 
 
@@ -60,15 +60,19 @@ def open_failures(loads: Sequence[Load], today: date, days: int) -> List[Tuple[d
     return sorted(out)
 
 
-def arrivals_check(events: Sequence, today: date, now: datetime) -> Optional[Check]:
+def arrivals_check(events: Sequence[Any], today: date, now: datetime) -> Optional[Check]:
     """Weekday check: by ARRIVALS_BY some file arrival must be on record for today. Catches an audit that stopped writing."""
     if today.weekday() >= 5 or now < datetime.combine(today, ARRIVALS_BY):
         return None
     seen = sum(1 for e in events if e.stage in ARRIVAL_STAGES and e.ts.date() == today)
     if seen:
         return ("arrivals today", True, f"{seen} arrival(s) on record for today")
-    return ("arrivals today", False, "no file arrival on record for today by 09:00: the audit may have stopped. "
-            "Check the audit task and the watcher")
+    return (
+        "arrivals today",
+        False,
+        "no file arrival on record for today by 09:00: the audit may have stopped. "
+        "Check the audit task and the watcher",
+    )
 
 
 def mail_check(root: Path, now: datetime, settings: Optional[mailer.MailSettings]) -> Optional[Check]:
@@ -77,7 +81,11 @@ def mail_check(root: Path, now: datetime, settings: Optional[mailer.MailSettings
         return None
     last = mail_selftest.last_success(root)
     if last is None:
-        return ("mail test", False, "mail is in send mode but no successful test message is on record: run tools\\mail_selftest.py")
+        return (
+            "mail test",
+            False,
+            "mail is in send mode but no successful test message is on record: run tools\\mail_selftest.py",
+        )
     age = (now - last).days
     if age > MAIL_PROOF_DAYS:
         return ("mail test", False, f"last successful test message was {age} day(s) ago: run tools\\mail_selftest.py")
@@ -108,7 +116,13 @@ def run_checks(
     if mail is not None:
         checks.append(mail)
     if task_problems is not None:  # None = not checked (only the VM checks its own tasks)
-        checks.append(("vm tasks", not task_problems, "; ".join(task_problems) if task_problems else "expected tasks present and unchanged"))
+        checks.append(
+            (
+                "vm tasks",
+                not task_problems,
+                "; ".join(task_problems) if task_problems else "expected tasks present and unchanged",
+            )
+        )
 
     lcopy = shadow.latest_copy(root / "sandbox" / "load_copy", "loads")
     loads: List[Load] = []
@@ -178,7 +192,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     (out / f"status_{now:%Y-%m-%d}.txt").write_text(text, encoding="utf-8")
     # History keeps every run's problem names (the status file keeps only the last run of the day), so the scorecard can
     # show a day that was judged while the chain had a gap.
-    entry = {"ts": now.strftime("%Y-%m-%d %H:%M"), "day": f"{now:%Y-%m-%d}", "ok": not bad, "problems": [c[0] for c in bad]}
+    entry = {
+        "ts": now.strftime("%Y-%m-%d %H:%M"),
+        "day": f"{now:%Y-%m-%d}",
+        "ok": not bad,
+        "problems": [c[0] for c in bad],
+    }
     with open(str(out / "history.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, sort_keys=True) + "\n")
     print(text, end="")

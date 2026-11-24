@@ -63,8 +63,10 @@ def downgrade_refusal(path: Path, day: str, real_problem: bool, replace_reason: 
     """Why a new entry is refused, or None. A day recorded as a problem stays a problem unless a reason is given."""
     prev = latest_by_day(path).get(day)
     if prev is not None and prev.get("real_problem") and not real_problem and not replace_reason.strip():
-        return ("%s is already recorded as a problem day. To change it to no problem, give --replace-reason "
-                "with plain words why." % day)
+        return (
+            "%s is already recorded as a problem day. To change it to no problem, give --replace-reason "
+            "with plain words why." % day
+        )
     return None
 
 

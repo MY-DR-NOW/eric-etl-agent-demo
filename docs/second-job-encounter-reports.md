@@ -39,9 +39,10 @@ It has Eric's shape: a feed lands daily, a person checks it, and a status file a
 3. **Settle the rules with the owners:** the expected load time for weekdays and weekends, and what a rerun looks like.
 4. **After Eric reaches Level 1:** pull the shared parts (mailer, outcomes, dead-man, alert levels) into one core, and put mail on for this job with the same list.
 
-## Questions for you
+## Answers and decisions (11/24)
 
-- Who owns the dashboard and who reads it each day? Who owns the load job (Harul)?
-- Is the email path retired? If so, say so and we stop watching it.
-- Who fixed the secrets file at 10:38 on 11/24, and what broke it? Hand edits are the likely cause, and a parse check would catch a repeat.
-- What decision does someone make from this dashboard, and by what time?
+- **Owners:** Amaan owns the dashboard. Harul loads the data into SQL each day. A late or missing load is Harul's to fix; a stale or broken dashboard is Amaan's.
+- **The email path:** it was the first version. Power Automate saved each daily report email to `inbox\`, `watch_inbox.py` read the two tables out of it, checked them against their own totals and stored them in SQLite for `dashboard.html`. SQL replaced it, so it is idle (last email 10/27).
+  **Decision: retire it from monitoring.** Nothing watches `inbox\`, `archive\` or `dashboard.html`. The files stay as history and as the fallback if SQL ever has to be rebuilt from emails (`process_report.py --rebuild`). The watcher task can be switched off whenever Amaan chooses; nothing depends on it.
+- **The secrets file:** the person who fixed it at 10:38 on 11/24 is unknown, and so is the cause. The shadow reader will check that the file parses (it never prints it), so a repeat is flagged the same morning.
+- **Still open:** what decision someone makes from the dashboard, and by what time. Until that is known, the check uses "latest load date is today by mid-afternoon MST", with weekends judged separately.

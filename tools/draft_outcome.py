@@ -47,8 +47,10 @@ def draft(rec: Optional[Dict[str, Any]], existing: Optional[Dict[str, Any]], day
         return f"No shadow record for {day} yet. Run the daily task first."
     flagged = rec["worst"] in shadow.ALARM
     first = rec.get("first_flag")
-    seen = f"Eric's view: worst {rec['worst']}" + (f", first flag {first}" if first else ", no flag") + (
-        "" if rec["complete"] else " (day not finished: the copy did not cover every check time)"
+    seen = (
+        f"Eric's view: worst {rec['worst']}"
+        + (f", first flag {first}" if first else ", no flag")
+        + ("" if rec["complete"] else " (day not finished: the copy did not cover every check time)")
     )
     note = "Eric flagged it" + (f" at {first}" if first else "") if flagged else "Eric raised no flag"
     cmd = f'python tools\\record_outcome.py --day {day} --problem {"yes" if flagged else "no"} --note "{note}"'

@@ -24,7 +24,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from watch.checker import ANOMALY, COPY_GRACE_MINUTES, FAIL, Verdict, evaluate, group_by_day, rules_for
 from watch.events import Event
@@ -225,7 +225,7 @@ def scorecard(
     outcomes: Dict[str, Dict[str, Any]],
     price_in: float = 0.0,
     price_out: float = 0.0,
-    deadman: Optional[Dict[str, Sequence[str]]] = None,
+    deadman: Optional[Mapping[str, Sequence[str]]] = None,
 ) -> Dict[str, Any]:
     """Totals and per-day rows. Prices are per million tokens and are inputs, never hard-coded."""
     deadman = deadman or {}
