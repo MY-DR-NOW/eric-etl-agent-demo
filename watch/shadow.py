@@ -24,7 +24,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 from watch.checker import ANOMALY, COPY_GRACE_MINUTES, FAIL, Verdict, evaluate, group_by_day, rules_for
 from watch.events import Event
@@ -192,7 +192,9 @@ def classify(rec: Dict[str, Any], outcome: Optional[Dict[str, Any]]) -> str:
     return "miss" if real else "quiet day"
 
 
-def day_row(rec: Dict[str, Any], outcome: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def day_row(
+    rec: Dict[str, Any], outcome: Optional[Dict[str, Any]], deadman_problems: Sequence[str] = ()
+) -> Dict[str, Any]:
     cls = classify(rec, outcome)
     lead: Optional[int] = None
     if outcome and rec["first_flag"] and outcome.get("first_notice"):
@@ -214,6 +216,7 @@ def day_row(rec: Dict[str, Any], outcome: Optional[Dict[str, Any]]) -> Dict[str,
         "proposals": rec["proposals"],
         "reports": rec["reports"],
         "note": outcome["note"] if outcome else "",
+        "deadman_problems": list(deadman_problems),
     }
 
 
@@ -222,9 +225,11 @@ def scorecard(
     outcomes: Dict[str, Dict[str, Any]],
     price_in: float = 0.0,
     price_out: float = 0.0,
+    deadman: Optional[Mapping[str, Sequence[str]]] = None,
 ) -> Dict[str, Any]:
     """Totals and per-day rows. Prices are per million tokens and are inputs, never hard-coded."""
-    rows = [day_row(records[d], outcomes.get(d)) for d in sorted(records)]
+    deadman = deadman or {}
+    rows = [day_row(records[d], outcomes.get(d), deadman.get(d, ())) for d in sorted(records)]
     counts: Dict[str, int] = defaultdict(int)
     for r in rows:
         counts[r["class"]] += 1
@@ -265,6 +270,7 @@ def scorecard(
         "lead_minutes_all": leads,
         "avoidable_wait_minutes_total": sum(waits) if waits else 0,
         "human_touches": sum(r["touches"] or 0 for r in rows),
+        "deadman_gap_days": sum(1 for r in rows if r["deadman_problems"]),
         "proposals": sum(r["proposals"] for r in rows),
         "weeks": {k: dict(v) for k, v in sorted(weeks.items())},
         "writers": cost,

@@ -18,6 +18,8 @@ from watch.checker import ANOMALY, FAIL, PASS, WAIT, Finding, Verdict, _names, f
 from watch.events import Event
 
 FIELDS = {"ts", "table", "file_day", "status"}
+OPTIONAL = {"reason"}  # only a fixed word from REASONS, never text from the log
+REASONS = {"REQUEST_LIMIT"}  # SQL request limit (error 10928/10929): temporary, a later reload usually works
 _TABLE_RE = re.compile(r"^[A-Za-z0-9_]{1,128}$")
 STATUSES = {"LOADED", "FAILED"}
 
@@ -28,6 +30,7 @@ class Load:
     table: str
     file_day: date
     status: str
+    reason: str = ""
 
 
 def read_loads(path: Path) -> Tuple[List[Load], int, Dict[str, int]]:
@@ -49,7 +52,7 @@ def read_loads(path: Path) -> Tuple[List[Load], int, Dict[str, int]]:
             except ValueError:
                 refuse("not_json")
                 continue
-            if not isinstance(obj, dict) or set(obj) != FIELDS:
+            if not isinstance(obj, dict) or not FIELDS <= set(obj) or set(obj) - FIELDS - OPTIONAL:
                 refuse("bad_fields")
                 continue
             try:
@@ -65,7 +68,11 @@ def read_loads(path: Path) -> Tuple[List[Load], int, Dict[str, int]]:
             if status not in STATUSES:
                 refuse("bad_status")
                 continue
-            loads.append(Load(ts, table, fday, status))
+            reason = obj.get("reason", "")
+            if reason != "" and reason not in REASONS:
+                refuse("bad_reason")
+                continue
+            loads.append(Load(ts, table, fday, status, reason))
     return loads, lines, refused
 
 
@@ -86,10 +93,13 @@ def load_findings(
         ]
     loaded: Set[str] = set()
     failed: Set[str] = set()
+    limited: Set[str] = set()
     for ld in loads:
         if ld.file_day != day or ld.ts > upto:
             continue
         (loaded if ld.status == "LOADED" else failed).add(ld.table)
+        if ld.status == "FAILED" and ld.reason == "REQUEST_LIMIT":
+            limited.add(ld.table)
     out: List[Finding] = []
     still = sorted(failed - loaded)
     if still:
@@ -99,6 +109,17 @@ def load_findings(
                 "FAIL",
                 f"{len(still)} file(s) failed to load and were not loaded since: {_names(still)}",
                 tuple(still),
+            )
+        )
+    cause = sorted(set(still) & limited)
+    if cause:
+        out.append(
+            Finding(
+                "LOAD_REQUEST_LIMIT",
+                "INFO",
+                f"{len(cause)} of them stopped on the SQL request limit (error 10928): it is temporary, "
+                "so a reload outside the busy window should work",
+                tuple(cause),
             )
         )
     done = len(arrived & loaded)

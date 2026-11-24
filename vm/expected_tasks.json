@@ -1,0 +1,7 @@
+{
+  "tasks": [
+    {"name": "EPIC File Audit", "forbidden_args": ["--no-watch", "--no-sftp"]},
+    {"name": "ERIC VM 0810"},
+    {"name": "ERIC VM 1210"}
+  ]
+}

@@ -21,6 +21,22 @@ sys.path.insert(0, str(ROOT))
 from watch import outcomes, pages, shadow  # noqa: E402
 
 
+def load_deadman(path: Path) -> Dict[str, List[str]]:
+    """Day -> names of dead-man checks that had a PROBLEM at any run that day (sandbox/deadman/history.jsonl)."""
+    out: Dict[str, List[str]] = {}
+    if not path.exists():
+        return out
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("problems"):
+            names = out.setdefault(str(e.get("day")), [])
+            names += [str(n) for n in e["problems"] if str(n) not in names]
+    return out
+
+
 def load_records(path: Path) -> Dict[str, Dict[str, Any]]:
     """Latest record per day (later lines replace earlier ones; earlier ones stay in the file as history)."""
     out: Dict[str, Dict[str, Any]] = {}
@@ -71,6 +87,11 @@ def render_html(card: Dict[str, Any]) -> str:
         parts.append(
             "No day is fully scored yet. A day is scored once the event copy covers every check time and a person has recorded what really happened."
         )
+    if card.get("deadman_gap_days"):
+        parts.append(
+            f"{card['deadman_gap_days']} day(s) were judged while the dead-man check had a problem (see the Dead-man column). "
+            "Those days are scored as they stand: whether they count toward the 10 days is a decision for the owners."
+        )
     waiting = counts.get("no outcome yet", 0)
     unfinished = counts.get("incomplete", 0)
     if waiting or unfinished:
@@ -92,6 +113,7 @@ def render_html(card: Dict[str, Any]) -> str:
                 _mins(r["lead_minutes"]),
                 "-" if r["avoidable_wait_minutes"] is None else f"{r['avoidable_wait_minutes']} min",
                 "-" if r["touches"] is None else r["touches"],
+                ", ".join(r["deadman_problems"]) or "-",
                 r["note"],
             ]
         )
@@ -146,6 +168,7 @@ def render_html(card: Dict[str, Any]) -> str:
                 "Head start",
                 "Avoidable wait",
                 "Human touches",
+                "Dead-man",
                 "What happened",
             ],
             rows,
@@ -197,7 +220,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not records:
         print("no shadow days yet; run tools/shadow_day.py")
         return 2
-    card = shadow.scorecard(records, outcomes.latest_by_day(args.dir / "outcomes.jsonl"), args.price_in, args.price_out)
+    card = shadow.scorecard(
+        records,
+        outcomes.latest_by_day(args.dir / "outcomes.jsonl"),
+        args.price_in,
+        args.price_out,
+        load_deadman(args.dir.parent / "deadman" / "history.jsonl"),
+    )
     card["priced"] = bool(args.price_in or args.price_out)
     for r in card["rows"]:
         print(

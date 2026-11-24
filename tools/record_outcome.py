@@ -7,6 +7,7 @@
 --first-notice  when a person or the audit first noticed it (24-hour, MST)
 --first-load    when the real load actually started (24-hour, MST)
 --touches       how many times a person had to step in
+--replace-reason  needed to change a day recorded as a problem into no problem (plain words)
 Entries are appended; a later entry for the same day replaces the earlier one in the scorecard and the earlier stays in the file.
 No file names, sign-ins or server names: the note is plain words only.
 """
@@ -33,8 +34,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--first-load")
     ap.add_argument("--touches", type=int, default=0)
     ap.add_argument("--note", default="")
+    ap.add_argument("--replace-reason", default="")
     ap.add_argument("--file", type=Path, default=ROOT / "sandbox" / "shadow" / "outcomes.jsonl")
     args = ap.parse_args(argv)
+    refusal = outcomes.downgrade_refusal(args.file, args.day, args.problem == "yes", args.replace_reason)
+    if refusal:
+        print("not saved: " + refusal)
+        return 2
+    note = (
+        "CORRECTION: " + args.replace_reason + ("; " + args.note if args.note else "")
+        if args.replace_reason.strip()
+        else args.note
+    )
     try:
         entry = outcomes.make_entry(
             args.day,
@@ -42,7 +53,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             args.first_notice,
             args.first_load,
             args.touches,
-            args.note,
+            note,
             datetime.utcnow(),
         )
     except outcomes.OutcomeError as exc:
