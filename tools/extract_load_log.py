@@ -7,7 +7,8 @@ The ETL log can hold SQL and parameter values, so nothing of a message is copied
   "<time>, <level>, FAILED, ... <file> ..." -> FAILED
 and from each only the time, the table name, the date stamped in the file name and LOADED or FAILED are written. Every other line is
 skipped. Output is one JSON object per line: {"ts": "YYYY-MM-DD HH:MM:SS", "table": "MDN__X", "file_day": "YYYY-MM-DD",
-"status": "LOADED"}. It also writes <out stem>.copied_at.txt with the time of this run, so Eric knows how far the list reaches.
+"status": "LOADED"}. A failed line caused by the SQL request limit (error 10928/10929) also gets "reason": "REQUEST_LIMIT" (a fixed
+word, never log text). It also writes <out stem>.copied_at.txt with the time of this run, so Eric knows how far the list reaches.
 Only the last --days days (default 21) are kept. The output is written to a temporary file and then moved into place.
 """
 
@@ -24,6 +25,7 @@ from typing import Dict, Iterable, List, Optional, Sequence
 
 LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}), ([A-Z_]+), ([A-Z_]+), (.*)$")
 STAMP = r"__(\d{4})_(\d{2})_(\d{2})_\d{2}_\d{2}_\d{2}(?:_part\d+)?\.txt"
+LIMIT = re.compile(r"\b1092[89]\b|request limit", re.IGNORECASE)  # SQL request limit; only this word is kept, never the text
 NAME = re.compile(r"(MDN(?:_FULL)?__[A-Za-z0-9_]+?)" + STAMP)
 COMPLETED = re.compile(r"^Completed (MDN(?:_FULL)?__[A-Za-z0-9_]+?" + STAMP + ")")
 
@@ -47,9 +49,10 @@ def extract(lines: Iterable[str], since: str) -> List[Dict[str, str]]:
             continue
         if f is None:
             continue
-        out.append(
-            {"ts": ts, "table": f.group(1), "file_day": f"{f.group(2)}-{f.group(3)}-{f.group(4)}", "status": kind}
-        )
+        rec = {"ts": ts, "table": f.group(1), "file_day": f"{f.group(2)}-{f.group(3)}-{f.group(4)}", "status": kind}
+        if kind == "FAILED" and LIMIT.search(msg):
+            rec["reason"] = "REQUEST_LIMIT"
+        out.append(rec)
     return out
 
 

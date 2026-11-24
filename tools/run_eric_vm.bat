@@ -27,7 +27,7 @@ copy /Y sandbox\feed\loads_latest.jsonl "%ERIC_SHARE_FEED%\loads_latest.jsonl" >
 "%ERIC_PYTHON%" tools\shadow_day.py --also-yesterday >> %LOG% 2>&1
 set ERIC_EXIT=%ERRORLEVEL%
 "%ERIC_PYTHON%" tools\morning_brief.py --at %AT% >> %LOG% 2>&1
-"%ERIC_PYTHON%" tools\deadman.py --expect-by %AT% >> %LOG% 2>&1
+"%ERIC_PYTHON%" tools\deadman.py --expect-by %AT% --check-tasks >> %LOG% 2>&1
 "%ERIC_PYTHON%" tools\eric_today.py --at %AT% >> %LOG% 2>&1
 "%ERIC_PYTHON%" tools\send_brief.py --at %AT% >> %LOG% 2>&1
 echo %DATE% %TIME% end at=%AT% shadow exit=%ERIC_EXIT% >> %LOG%
