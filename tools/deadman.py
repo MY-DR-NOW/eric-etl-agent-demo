@@ -31,7 +31,6 @@ from watch.loads import Load, load_covered, read_loads  # noqa: E402
 GRACE = timedelta(minutes=5)
 ARRIVAL_STAGES = ("SFTP", "SDRIVE", "PRELOAD")  # audit stages that record a file arriving
 ARRIVALS_BY = time(9, 0)                         # on a weekday, some arrival must be on record by now
-HOLIDAYS = {date(2026, 11, 26)}                  # no Epic feed expected (Thanksgiving); confirm with the feed owner
 Check = Tuple[str, bool, str]  # name, ok, plain words
 
 
@@ -59,7 +58,7 @@ def open_failures(loads: Sequence[Load], today: date, days: int) -> List[Tuple[d
 
 def arrivals_check(events: Sequence, today: date, now: datetime) -> Optional[Check]:
     """Weekday check: by ARRIVALS_BY some file arrival must be on record for today. Catches an audit that stopped writing."""
-    if today.weekday() >= 5 or today in HOLIDAYS or now < datetime.combine(today, ARRIVALS_BY):
+    if today.weekday() >= 5 or now < datetime.combine(today, ARRIVALS_BY):
         return None
     seen = sum(1 for e in events if e.stage in ARRIVAL_STAGES and e.ts.date() == today)
     if seen:

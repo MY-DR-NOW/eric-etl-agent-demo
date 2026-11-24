@@ -71,9 +71,6 @@ class ArrivalsCheckTest(unittest.TestCase):
     def test_weekend_is_not_checked(self) -> None:
         self.assertIsNone(deadman.arrivals_check([], SAT, datetime(2026, 11, 21, 10, 0)))
 
-    def test_thanksgiving_is_not_checked(self) -> None:
-        self.assertIsNone(deadman.arrivals_check([], date(2026, 11, 26), datetime(2026, 11, 26, 10, 0)))
-
 
 if __name__ == "__main__":
     unittest.main()
