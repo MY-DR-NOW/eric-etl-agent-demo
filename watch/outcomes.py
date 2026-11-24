@@ -59,6 +59,15 @@ def append_entry(path: Path, entry: Dict[str, Any]) -> None:
         fh.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
+def downgrade_refusal(path: Path, day: str, real_problem: bool, replace_reason: str) -> Optional[str]:
+    """Why a new entry is refused, or None. A day recorded as a problem stays a problem unless a reason is given."""
+    prev = latest_by_day(path).get(day)
+    if prev is not None and prev.get("real_problem") and not real_problem and not replace_reason.strip():
+        return ("%s is already recorded as a problem day. To change it to no problem, give --replace-reason "
+                "with plain words why." % day)
+    return None
+
+
 def latest_by_day(path: Path) -> Dict[str, Dict[str, Any]]:
     out: Dict[str, Dict[str, Any]] = {}
     if not path.exists():

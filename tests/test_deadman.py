@@ -57,7 +57,7 @@ class DeadmanTest(unittest.TestCase):
         self.chain_ran()
         got = self.result()
         self.assertTrue(all(ok for ok, _ in got.values()), got)
-        self.assertEqual(set(got), {"audit copy", "load list", "shadow run", "brief", "open failures"})
+        self.assertEqual(set(got), {"audit copy", "arrivals today", "load list", "shadow run", "brief", "open failures"})
 
     def test_copy_without_stamp_from_the_morning_is_stale_at_1230(self) -> None:
         self.audit("2026-11-13 14:30:00")  # last event 07:30 MST, no stamp
@@ -76,7 +76,7 @@ class DeadmanTest(unittest.TestCase):
     def test_before_the_shadow_task_only_copies_are_judged(self) -> None:
         self.audit("2026-11-13 14:30:00", "2026-11-13T09:00:00")
         got = self.result(datetime(2026, 11, 13, 9, 0))
-        self.assertEqual(set(got), {"audit copy"})
+        self.assertEqual(set(got), {"audit copy", "arrivals today"})
         self.assertTrue(got["audit copy"][0])
 
     def test_failure_never_reloaded_is_open_and_reloaded_is_not(self) -> None:

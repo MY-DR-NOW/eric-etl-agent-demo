@@ -29,6 +29,9 @@ from watch.events import read_events  # noqa: E402
 from watch.loads import Load, load_covered, read_loads  # noqa: E402
 
 GRACE = timedelta(minutes=5)
+ARRIVAL_STAGES = ("SFTP", "SDRIVE", "PRELOAD")  # audit stages that record a file arriving
+ARRIVALS_BY = time(9, 0)                         # on a weekday, some arrival must be on record by now
+HOLIDAYS = {date(2026, 11, 26)}                  # no Epic feed expected (Thanksgiving); confirm with the feed owner
 Check = Tuple[str, bool, str]  # name, ok, plain words
 
 
@@ -54,14 +57,29 @@ def open_failures(loads: Sequence[Load], today: date, days: int) -> List[Tuple[d
     return sorted(out)
 
 
+def arrivals_check(events: Sequence, today: date, now: datetime) -> Optional[Check]:
+    """Weekday check: by ARRIVALS_BY some file arrival must be on record for today. Catches an audit that stopped writing."""
+    if today.weekday() >= 5 or today in HOLIDAYS or now < datetime.combine(today, ARRIVALS_BY):
+        return None
+    seen = sum(1 for e in events if e.stage in ARRIVAL_STAGES and e.ts.date() == today)
+    if seen:
+        return ("arrivals today", True, f"{seen} arrival(s) on record for today")
+    return ("arrivals today", False, "no file arrival on record for today by 09:00: the audit may have stopped. "
+            "Check the audit task and the watcher")
+
+
 def run_checks(root: Path, now: datetime, expect_by: time, days: int) -> List[Check]:
     today = now.date()
     due = min(now, datetime.combine(today, expect_by))
     checks: List[Check] = []
 
     copy = shadow.latest_copy(root / "sandbox" / "audit_copy")
-    reach = shadow.covered_until(read_events(copy).events, shadow.observed_until(copy)) if copy else None
+    events = read_events(copy).events if copy else []
+    reach = shadow.covered_until(events, shadow.observed_until(copy)) if copy else None
     checks.append(_reach_check("audit copy", reach, due))
+    arrivals = arrivals_check(events, today, now)
+    if arrivals is not None:
+        checks.append(arrivals)
 
     lcopy = shadow.latest_copy(root / "sandbox" / "load_copy", "loads")
     loads: List[Load] = []

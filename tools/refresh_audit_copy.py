@@ -14,6 +14,8 @@ instead of stopping at the last event. A stamp in the future, before the last ev
 from __future__ import annotations
 
 import argparse
+import json
+import re
 import shutil
 import sys
 import tempfile
@@ -24,7 +26,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from watch.events import read_events  # noqa: E402
+from watch.events import _TABLE_RE, read_events  # noqa: E402
 from watch.loads import read_loads  # noqa: E402
 from watch.shadow import latest_copy, observed_until, sha256_file, write_observed  # noqa: E402
 
@@ -66,6 +68,34 @@ def _check(staged: Path, kind: str) -> Tuple[int, int, Dict[str, int], List[str]
     )
 
 
+MAX_NAME_LINES_SKIPPED = 20
+# Only a plain file name with a known extension (task_list.txt). Anything else, such as user@host or a dotted sign-in name, is still refused.
+FILE_NAME_RE = re.compile(r"^[A-Za-z0-9_\-]{1,120}\.(txt|csv|json|jsonl|log|xlsx|ps1|bat|py|sql)$", re.IGNORECASE)
+
+
+def drop_non_table_lines(staged: Path) -> int:
+    """Remove lines whose table_name is a text that is not a table name (for example a file name such as task_list.txt).
+
+    Only that one case is skipped; any other problem still refuses the whole copy. Returns how many lines were removed.
+    Nothing is printed about the content of a removed line."""
+    kept, dropped = [], 0
+    with open(staged, "r", encoding="utf-8", errors="replace") as fh:
+        for raw in fh:
+            if raw.strip():
+                try:
+                    obj = json.loads(raw)
+                except ValueError:
+                    obj = None
+                table = obj.get("table_name") if isinstance(obj, dict) else None
+                if isinstance(table, str) and not _TABLE_RE.match(table) and FILE_NAME_RE.match(table):
+                    dropped += 1
+                    continue
+            kept.append(raw)
+    with open(staged, "w", encoding="utf-8", newline="\n") as fh:
+        fh.writelines(kept)
+    return dropped
+
+
 def refresh(source: Path, dest: Path, now: datetime, kind: str = "events", stamp_now: bool = False) -> int:
     if not source.is_file():
         print("source file not found")
@@ -74,6 +104,10 @@ def refresh(source: Path, dest: Path, now: datetime, kind: str = "events", stamp
     with tempfile.TemporaryDirectory() as tmp:
         staged = Path(tmp) / "events.jsonl"
         shutil.copyfile(str(source), str(staged))
+        dropped = drop_non_table_lines(staged) if kind == "events" else 0
+        if dropped > MAX_NAME_LINES_SKIPPED:
+            print(f"refused: {dropped} line(s) have a non-table name (limit {MAX_NAME_LINES_SKIPPED}); nothing saved")
+            return 2
         lines, kept, refused, ignored, last_or_none = _check(staged, kind)
         if not kept or refused or last_or_none is None:
             print(f"refused: {kept} line(s) kept, refused {refused or 0}; nothing saved")
@@ -100,6 +134,7 @@ def refresh(source: Path, dest: Path, now: datetime, kind: str = "events", stamp
     quiet = f"; log seen quiet until {seen:%H:%M}" if seen is not None else "; no copy stamp"
     print(
         f"saved {target.name}: {lines} lines, last event {last:%Y-%m-%d %H:%M} MST{quiet}; fields ignored: {', '.join(ignored) or 'none'}"
+        + (f"; skipped {dropped} line(s) with a non-table name (counts only)" if dropped else "")
     )
     return 0
 
