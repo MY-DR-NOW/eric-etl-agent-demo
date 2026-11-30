@@ -2,6 +2,15 @@
   "tasks": [
     {"name": "EPIC File Audit", "forbidden_args": ["--no-watch", "--no-sftp"]},
     {"name": "ERIC VM 0810"},
-    {"name": "ERIC VM 1210"}
+    {"name": "ERIC VM 1210"},
+    {"name": "Daily EPIC SFTP_Downloads"},
+    {"name": "EPIC SFTP Log Merge"},
+    {"name": "EPIC Night Control"},
+    {"name": "EPIC Night ETL"},
+    {"name": "EPIC Morning Gate"},
+    {"name": "EPIC ETL Pipeline"},
+    {"name": "EPIC Afternoon Refresh Poller"},
+    {"name": "EPIC Weekly Monday Refresh"},
+    {"name": "EPIC Storage Monitor"}
   ]
 }
