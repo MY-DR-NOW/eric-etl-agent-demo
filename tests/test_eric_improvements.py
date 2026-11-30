@@ -69,6 +69,21 @@ class MailProofTest(unittest.TestCase):
         self.assertTrue(deadman.mail_check(self.root, NOW, send_settings())[1])
 
 
+class RealTaskListTest(unittest.TestCase):
+    def test_the_refresh_tasks_are_on_the_list(self) -> None:
+        path = Path(__file__).resolve().parent.parent / "vm" / "expected_tasks.json"
+        names = {t["name"] for t in json.loads(path.read_text(encoding="utf-8"))["tasks"]}
+        for need in (
+            "EPIC File Audit",
+            "Daily EPIC SFTP_Downloads",
+            "EPIC Night ETL",
+            "EPIC Morning Gate",
+            "EPIC ETL Pipeline",
+            "EPIC Afternoon Refresh Poller",
+        ):
+            self.assertIn(need, names)
+
+
 class TaskDriftTest(unittest.TestCase):
     EXPECTED = {
         "tasks": [
