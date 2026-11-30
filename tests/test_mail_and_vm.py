@@ -29,7 +29,9 @@ class SettingsTest(unittest.TestCase):
         return p
 
     def test_shipped_settings_are_file_mode(self) -> None:
-        s = mailer.load_settings()
+        # The shipped file, not the live one: on the VM the default path is C:\ERIC_config, which is in send mode.
+        shipped = Path(__file__).resolve().parent.parent / "watch" / "eric_mail.json"
+        s = mailer.load_settings(shipped)
         self.assertEqual(s.mode, "file")
         self.assertEqual(s.recipients, ())
 
