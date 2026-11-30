@@ -137,6 +137,50 @@ class SendBriefTest(unittest.TestCase):
         self.assertIn("file mode", self.run_once())
 
 
+class ShortAlertTest(unittest.TestCase):
+    BRIEF = (
+        "Eric morning brief - Mon 30 Nov 2026, 08:00 MST\n"
+        "Problem: Something is wrong now. A person needs to act.\n"
+        "86 of 114 usual files are in.\n"
+        "\n"
+        "Problems:\n"
+        "- Empty file: 1 file(s) empty: MDN__DepartmentDim\n"
+        "    seen before on Sun 29 Nov (no outcome recorded)\n"
+        "- Files missing at 08:00: " + ", ".join(f"MDN__TABLE_{i}" for i in range(40)) + "\n"
+        "\n"
+        "Notes:\n"
+        "- Size not checked: 53 file(s) not size-checked\n"
+        "\n"
+        "Eric would propose (not carried out; a person decides):\n"
+        "- QUARANTINE for Empty file (Medium risk)\n"
+        "\n"
+        "What to do: Act now on the items above.\n"
+    )
+
+    def test_keeps_verdict_problems_and_what_to_do(self) -> None:
+        out = send_brief.short_body(self.BRIEF, "Eric dead-man check: ALL OK\n  OK      audit copy\n")
+        self.assertIn("Problem: Something is wrong now.", out)
+        self.assertIn("- Empty file: 1 file(s) empty: MDN__DepartmentDim", out)
+        self.assertIn("What to do: Act now on the items above.", out)
+        for dropped in ("seen before", "Size not checked", "Eric would propose", "Notes:", "ALL OK", "audit copy"):
+            self.assertNotIn(dropped, out)
+
+    def test_long_problem_line_is_cut(self) -> None:
+        out = send_brief.short_body(self.BRIEF, "")
+        missing = next(ln for ln in out.splitlines() if ln.startswith("- Files missing"))
+        self.assertLessEqual(len(missing), 163)
+        self.assertTrue(missing.endswith("..."))
+
+    def test_dead_man_problems_are_kept(self) -> None:
+        status = "Eric dead-man check: PROBLEM\n  PROBLEM load list: stale\n  OK      vm tasks\n"
+        out = send_brief.short_body(self.BRIEF, status)
+        self.assertIn("Dead-man: PROBLEM load list: stale", out)
+        self.assertNotIn("vm tasks", out)
+
+    def test_no_brief_still_says_so(self) -> None:
+        self.assertIn("No brief was written", send_brief.short_body("", ""))
+
+
 class StampNowAndPackageTest(unittest.TestCase):
     def test_stamp_now_records_the_copy_time(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
