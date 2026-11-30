@@ -6,6 +6,7 @@
 Reads sandbox/brief/brief_<day>_<HHMM>.txt and sandbox/deadman/status_<day>.txt. A message goes out when the brief's verdict is in
 send_on, or the dead-man check has a PROBLEM and DEADMAN is in send_on (watch/eric_mail.json). A marker in sandbox/mail/ stops a
 second message for the same day and time. Mode "file" (the default) writes the message to sandbox/mail/ and sends nothing.
+The message is short: the verdict, one line per problem, the 'What to do' line and the dead-man PROBLEM lines. The full brief stays in sandbox/brief.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import argparse
 import sys
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import List, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -29,6 +30,32 @@ def verdict_of(brief: str) -> Optional[str]:
         if second.startswith(word + ":"):
             return code
     return None
+
+
+PROBLEM_LINE_MAX = 160
+
+
+def short_body(brief: str, status: str) -> str:
+    """The short alert: the verdict, one line per problem, the 'What to do' line and the dead-man PROBLEM lines."""
+    keep: List[str]
+    if not brief:
+        keep = ["No brief was written for this time. Eric's daily run may not have happened."]
+    else:
+        lines = brief.splitlines()
+        keep = lines[:2]
+        in_problems = False
+        for line in lines[2:]:
+            text = line.strip()
+            if not text:
+                in_problems = False
+            elif text == "Problems:":
+                in_problems = True
+            elif text.startswith("What to do:"):
+                keep.append(text)
+            elif in_problems and line.startswith("- "):
+                keep.append(text[:PROBLEM_LINE_MAX] + ("..." if len(text) > PROBLEM_LINE_MAX else ""))
+    keep += ["Dead-man: " + line.strip() for line in status.splitlines() if "PROBLEM" in line]
+    return "\n".join(keep) + "\n"
 
 
 def run(
@@ -50,9 +77,7 @@ def run(
     subject = f"Eric: {word} - {day:%a} {day.day} {day:%b} {at:%H:%M}" + (
         " - dead-man problem" if deadman_problem else ""
     )
-    body = (brief or "No brief was written for this time. Eric's daily run may not have happened.\n") + (
-        "\n" + status if status else ""
-    )
+    body = short_body(brief, status)
     result = mailer.deliver(settings, subject, body, outbox, now, transport)
     marker.write_text(result + "\n", encoding="utf-8")
     return result
