@@ -1,7 +1,7 @@
 {
-  "_readme": "Eric's mail settings. mode 'file' writes each message to sandbox/mail/ and sends nothing (the default until go-live). mode 'send' needs recipients (the Eric e-mail list) and smtp_config (the config.json whose smtp block the storage monitor uses). send_on: which brief verdicts (FAIL, ANOMALY, WAIT, PASS) or DEADMAN problems trigger a message.",
+  "_readme": "Eric's mail settings. mode 'file' writes each message to sandbox/mail/ and sends nothing (the default until go-live). mode 'send' needs recipients (the Eric e-mail list) and smtp_config (the config.json whose smtp block the storage monitor uses). send_on: which brief verdicts (FAIL, ANOMALY, WAIT, PASS), DEADMAN problems or PULSE alerts (the 15-minute ETL Pulse) trigger a message.",
   "mode": "file",
   "recipients": [],
-  "send_on": ["FAIL", "ANOMALY", "DEADMAN"],
+  "send_on": ["FAIL", "ANOMALY", "DEADMAN", "PULSE"],
   "smtp_config": ""
 }

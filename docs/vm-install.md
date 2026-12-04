@@ -17,6 +17,11 @@ place and writes only under its own folder (default `C:\ERIC`).
 4. Each run writes `C:\ERIC\sandbox\logs\eric_vm.log`, the brief, the dead-man status, the Eric today page and, in file mode, any
    message it would have sent to `C:\ERIC\sandbox\mail\`. Compare with the laptop for a week.
 
+The install also registers "ERIC VM Pulse" (`tools\run_eric_pulse.bat`, every 15 minutes): the ETL Pulse reads the ETL log, the
+lock file, the afternoon poller, the morning gate state, the audit file and the downloader logs, writes
+`C:\ERIC\sandbox\pulse\board.html` (copied to the share as `eric_board.html`) and, when `"PULSE"` is in `send_on`, a message for
+each new problem. See docs/eric-5-day-plan.md.
+
 What each run does (`tools\run_eric_vm.bat 08:00` or `12:00`): load list from the ETL log (safe fields only) -> audit copy read
 straight from the live log (`--stamp-now`) -> load copy -> shadow day (today and yesterday) -> brief -> dead-man check -> Eric today
 page -> mail (file mode: written, not sent).

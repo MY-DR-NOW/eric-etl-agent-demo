@@ -1,0 +1,253 @@
+"""Run ON THE VM: build ETL Pulse's snapshot from the ETL's own files. Reads only, never changes a file it reads.
+
+    python tools/pulse_collect.py --out sandbox/pulse/snapshot.json
+
+What is kept (and nothing else): times, counts, table names, run ids, load ids and fixed status words. Message text, SQL and file
+contents are never copied. Sources (each can be moved with an environment variable):
+  ERIC_ETL_LOG       C:\\ETL_PROJECT\\logs\\etl_log.csv                 today's completed / failed loads, run summaries, schema lines
+  ERIC_ETL_LOCK      C:\\ETL_PROJECT\\etl_pipeline.lock                 present, last refresh, start time, run label
+  ERIC_POLLER_DIR    C:\\ETL_PROJECT\\afternoon                         poller.log (last tick, results) and state.json (failed loads)
+  ERIC_GATE_STATE    C:\\ETL_PROJECT\\file_audit\\etl_load_state.json   which morning messages were recorded today
+  ERIC_AUDIT_LOG     C:\\ETL_PROJECT\\file_audit\\events.jsonl          last write time only
+  ERIC_SFTP_LOGS     the downloader's log folder on the share           today's runs: time, downloaded / failed / skipped, finished
+A source that cannot be read is marked "readable": false; Eric reports that as its own alert instead of guessing.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Sequence
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from tools.extract_load_log import NAME  # noqa: E402
+
+DEFAULT_PATHS = {
+    "ERIC_ETL_LOG": r"C:\ETL_PROJECT\logs\etl_log.csv",
+    "ERIC_ETL_LOCK": r"C:\ETL_PROJECT\etl_pipeline.lock",
+    "ERIC_POLLER_DIR": r"C:\ETL_PROJECT\afternoon",
+    "ERIC_GATE_STATE": r"C:\ETL_PROJECT\file_audit\etl_load_state.json",
+    "ERIC_AUDIT_LOG": r"C:\ETL_PROJECT\file_audit\events.jsonl",
+    "ERIC_SFTP_LOGS": r"\\zz010pswf000.livn.local\Shares\MY DR NOW Analytics\Epic\SFTP_Downloads\logs",
+}
+
+LINE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}), ([A-Z_]+), ([A-Z_]+), (.*)$")
+COUNT = re.compile(r"\b(src|stg|final|bad)=([\d,]+)")
+RUN_ID = re.compile(r"run_id=(\d+)")
+RUN_COUNTS = re.compile(r"(\d+) success, (\d+) failed, (\d+) skipped")
+SCHEMA_TARGET = re.compile(r"^(STG|PROD):")
+WORD = re.compile(r"^[A-Z_]{1,40}$")
+LABEL = re.compile(r"^[a-z0-9 _\-]{1,40}$")
+POLLER_LINE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}) (.*)$")
+TICK = re.compile(r"tick result: ([A-Z_]{1,20})")
+SFTP_NAME = re.compile(r"^daily_sftp_(\d{8})(?:_\d{6})?\.log$")
+SFTP_NUM = {k: re.compile(r"([\d,]+) " + k + r"\b") for k in ("downloaded", "failed", "skipped")}
+TAIL_BYTES = 16 * 1024 * 1024
+
+
+def _int(text: str) -> int:
+    return int(text.replace(",", ""))
+
+
+def _tail_lines(path: Path, max_bytes: int) -> List[str]:
+    with open(str(path), "rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        size = fh.tell()
+        fh.seek(max(0, size - max_bytes))
+        data = fh.read()
+    lines = data.decode("utf-8", errors="replace").splitlines()
+    return lines[1:] if size > max_bytes else lines  # the first line of a cut tail is partial
+
+
+def _mtime(path: Path) -> str:
+    return datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds")
+
+
+def parse_etl_lines(lines: Iterable[str], today: date) -> Dict[str, Any]:
+    """Today's facts from the ETL log. Lines that start with today's date but do not have the known shape are counted, not read."""
+    day = today.isoformat()
+    out: Dict[str, Any] = {
+        "readable": True,
+        "last_line": None,
+        "lines_today": 0,
+        "unparsed_today": 0,
+        "runs": [],
+        "loaded": [],
+        "failed": [],
+        "schema": [],
+    }
+    for raw in lines:
+        text = raw.rstrip("\r\n")
+        m = LINE.match(text)
+        if not m:
+            if text.startswith(day):
+                out["unparsed_today"] += 1
+            continue
+        ts, part, status, msg = m.group(1), m.group(2), m.group(3), m.group(4)
+        if ts[:10] != day:
+            continue
+        out["lines_today"] += 1
+        out["last_line"] = ts
+        if part == "PIPELINE" and status == "END" and msg.startswith("Completed "):
+            f = NAME.search(msg)
+            if f:
+                rec: Dict[str, Any] = {"ts": ts, "table": f.group(1)}
+                for k, v in COUNT.findall(msg):
+                    rec[k] = _int(v)
+                out["loaded"].append(rec)
+        elif status == "FAILED":
+            f = NAME.search(msg)
+            if f:
+                out["failed"].append({"ts": ts, "table": f.group(1)})
+        if part == "PIPELINE_RUN":
+            rid, counts = RUN_ID.search(msg), RUN_COUNTS.search(msg)
+            if rid:
+                run: Dict[str, Any] = {"ts": ts, "run_id": int(rid.group(1)), "status": status}
+                if counts:
+                    run.update(success=int(counts.group(1)), failed=int(counts.group(2)), skipped=int(counts.group(3)))
+                out["runs"].append(run)
+        if part == "SCHEMA" and status in ("SUCCESS", "FAILED", "ERROR"):
+            t = SCHEMA_TARGET.match(msg)
+            if t:
+                out["schema"].append({"ts": ts, "target": t.group(1), "status": status})
+    return out
+
+
+def read_etl(path: Path, today: date) -> Dict[str, Any]:
+    try:
+        return parse_etl_lines(_tail_lines(path, TAIL_BYTES), today)
+    except OSError:
+        return {"readable": False}
+
+
+def read_lock(path: Path) -> Dict[str, Any]:
+    if not path.exists():
+        return {"readable": True, "present": False}
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace").strip()[:200]
+        mtime = _mtime(path)
+    except OSError:
+        return {"readable": False, "present": True}
+    first, _, rest = text.partition(" ")
+    started: Optional[str] = None
+    try:
+        started = datetime.fromisoformat(first).isoformat(timespec="seconds")
+    except ValueError:
+        rest = text
+    label = rest.strip().lower()
+    return {
+        "readable": True,
+        "present": True,
+        "mtime": mtime,
+        "started": started,
+        "label": label if LABEL.match(label) else "other",
+    }
+
+
+def read_poller(folder: Path, today: date) -> Dict[str, Any]:
+    out: Dict[str, Any] = {
+        "readable": True,
+        "last_line": None,
+        "last_result": None,
+        "results_today": {},
+        "failed_loads": [],
+        "last_seen_load_id": None,
+    }
+    try:
+        for raw in _tail_lines(folder / "poller.log", 256 * 1024):
+            m = POLLER_LINE.match(raw.strip())
+            if not m:
+                continue
+            out["last_line"] = m.group(1)
+            t = TICK.search(m.group(2))
+            if t:
+                out["last_result"] = t.group(1)
+                if m.group(1)[:10] == today.isoformat():
+                    res = out["results_today"]
+                    res[t.group(1)] = res.get(t.group(1), 0) + 1
+        state = json.loads((folder / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"readable": False}
+    if isinstance(state, dict):
+        out["failed_loads"] = [int(x) for x in state.get("failed_loads", []) if isinstance(x, int)]
+        if isinstance(state.get("last_seen_load_id"), int):
+            out["last_seen_load_id"] = state["last_seen_load_id"]
+    return out
+
+
+def read_gate(path: Path, today: date) -> Dict[str, Any]:
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"readable": False}
+    day = state.get(today.isoformat(), {}) if isinstance(state, dict) else {}
+    mailed = day.get("mailed", []) if isinstance(day, dict) else []
+    return {"readable": True, "mailed_today": [str(x) for x in mailed if WORD.match(str(x))]}
+
+
+def read_audit(path: Path) -> Dict[str, Any]:
+    try:
+        return {"readable": True, "mtime": _mtime(path)}
+    except OSError:
+        return {"readable": False}
+
+
+def read_sftp(folder: Path, today: date) -> Dict[str, Any]:
+    stamp = today.strftime("%Y%m%d")
+    runs: List[Dict[str, Any]] = []
+    try:
+        names = []
+        for p in folder.iterdir():
+            m = SFTP_NAME.match(p.name)
+            if m and m.group(1) == stamp:
+                names.append(p)
+        for p in sorted(names):
+            tail = "\n".join(_tail_lines(p, 8 * 1024)[-40:])
+            run: Dict[str, Any] = {"name": p.name, "mtime": _mtime(p), "completed": "Completed" in tail}
+            for key, rx in SFTP_NUM.items():
+                found = rx.findall(tail)
+                run[key] = _int(found[-1]) if found else None
+            runs.append(run)
+    except OSError:
+        return {"readable": False}
+    return {"readable": True, "runs_today": runs}
+
+
+def collect(now: datetime, env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
+    env = dict(os.environ) if env is None else env
+    p = {k: Path(env.get(k) or v) for k, v in DEFAULT_PATHS.items()}
+    today = now.date()
+    return {
+        "now": now.isoformat(timespec="seconds"),
+        "etl": read_etl(p["ERIC_ETL_LOG"], today),
+        "lock": read_lock(p["ERIC_ETL_LOCK"]),
+        "poller": read_poller(p["ERIC_POLLER_DIR"], today),
+        "gate": read_gate(p["ERIC_GATE_STATE"], today),
+        "audit": read_audit(p["ERIC_AUDIT_LOG"]),
+        "sftp": read_sftp(p["ERIC_SFTP_LOGS"], today),
+    }
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", type=Path, default=ROOT / "sandbox" / "pulse" / "snapshot.json")
+    args = ap.parse_args(argv)
+    snap = collect(datetime.now())
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = args.out.with_name(args.out.name + ".tmp")
+    tmp.write_text(json.dumps(snap, indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(str(tmp), str(args.out))
+    blind = [k for k, v in snap.items() if isinstance(v, dict) and v.get("readable") is False]
+    print(f"snapshot written; not readable: {', '.join(blind) or 'none'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

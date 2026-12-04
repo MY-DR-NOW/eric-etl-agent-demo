@@ -7,9 +7,10 @@ What it does, in order, and it stops at the first failure:
   1. Checks the zip's SHA-256 against -Sha256.
   2. Unpacks to -Target (default C:\ERIC) and checks every file against MANIFEST.sha256.
   3. Runs the test suite with -Python (default python). Any failure stops the install.
-  4. Registers two tasks, "ERIC VM 0810" and "ERIC VM 1210", running tools\run_eric_vm.bat as -User (default LIVN\svc-vbmtasks).
+  4. Registers two tasks, "ERIC VM 0810" and "ERIC VM 1210", running tools\run_eric_vm.bat as -User (default LIVN\svc-vbmtasks),
+     and "ERIC VM Pulse", running tools\run_eric_pulse.bat every 15 minutes (the ETL Pulse).
      Windows asks for that account's password; this script never stores or prints it.
-It never touches C:\ETL_PROJECT, the ETL, the gate, the night control or any database. Rollback: Unregister-ScheduledTask for the two
+It never touches C:\ETL_PROJECT, the ETL, the gate, the night control or any database. Rollback: Unregister-ScheduledTask for the three
 tasks, then delete -Target.
 #>
 param(
@@ -66,4 +67,11 @@ foreach ($run in @(@{Name = 'ERIC VM 0810'; At = '8:10am'; Check = '08:00'}, @{N
         -User $cred.UserName -Password $cred.GetNetworkCredential().Password -Force | Out-Null
     Write-Host "4. registered $($run.Name) daily at $($run.At) as $($cred.UserName)"
 }
+# ETL Pulse: every 15 minutes, all day (the rules decide what matters at each hour). A run that overlaps the next is skipped.
+$pulseSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable -MultipleInstances IgnoreNew
+$pulseAction = New-ScheduledTaskAction -Execute "$Target\tools\run_eric_pulse.bat" -Argument ('"{0}"' -f $Python) -WorkingDirectory $Target
+$pulseTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 15)
+Register-ScheduledTask -TaskName 'ERIC VM Pulse' -Action $pulseAction -Trigger $pulseTrigger -Settings $pulseSettings `
+    -User $cred.UserName -Password $cred.GetNetworkCredential().Password -Force | Out-Null
+Write-Host "4. registered ERIC VM Pulse every 15 minutes as $($cred.UserName)"
 Write-Host "Done. Mail mode is 'file' (nothing is sent) until watch\eric_mail.json is changed after go-live."
