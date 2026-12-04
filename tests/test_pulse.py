@@ -1,12 +1,11 @@
 """ETL Pulse: rules, collector and run. The cases replay real ETL incidents from 2026-11-30 to 2026-12-03 (shapes only)."""
 
 import json
-import os
 import sys
 import tempfile
 import unittest
 from datetime import date, datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -322,6 +321,22 @@ class CollectorTest(unittest.TestCase):
         self.assertEqual(s["sftp"]["runs_today"][0]["skipped"], 22610)
         self.assertTrue(s["sftp"]["runs_today"][0]["completed"])
 
+    def test_downloader_summary_in_the_current_format(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "daily_sftp_20261204_090005.log").write_text(
+                "2026-12-04 09:00:35,242 INFO [SKIP] MDN__VisitFact__2026_12_02_06_32_28.txt (already downloaded)\n"
+                "2026-12-04 09:00:35,255 INFO Downloaded   : 0\n"
+                "2026-12-04 09:00:35,255 INFO Skipped      : 22876\n"
+                "2026-12-04 09:00:35,255 INFO Failed       : 0\n"
+                "2026-12-04 09:00:35,255 INFO ==== Daily SFTP Download Completed ====\n",
+                encoding="utf-8-sig",
+            )
+            out = pulse_collect.read_sftp(folder, date(2026, 12, 4))
+        run = out["runs_today"][0]
+        self.assertEqual((run["downloaded"], run["failed"], run["skipped"]), (0, 0, 22876))
+        self.assertTrue(run["completed"])
+
     def test_missing_sources_are_marked_not_readable(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             env = {k: str(Path(tmp) / "nope") for k in pulse_collect.DEFAULT_PATHS}
@@ -395,6 +410,67 @@ class RunTest(unittest.TestCase):
         self.assertNotIn("<script>", page)
 
 
+class SendPathTest(unittest.TestCase):
+    """Send mode with a fake SMTP transport: a real problem is sent once; a failed send is tried again."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        cfg = self.root / "config.json"
+        cfg.write_text(
+            json.dumps(
+                {
+                    "smtp": {
+                        "server": "smtp.example.invalid",
+                        "username": "u",
+                        "password": "p",
+                        "from": "eric@example.invalid",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.settings = mailer.MailSettings("send", ("team@example.invalid",), ("PULSE",), str(cfg))
+        self.sent: List[str] = []
+        self.fail = False
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def transport(self, smtp: Dict[str, Any], to: List[str], text: str) -> None:
+        if self.fail:
+            raise OSError("connection refused")
+        self.sent.append(text)
+
+    def bad_lock(self) -> Dict[str, Any]:
+        return snap(
+            DAY + "T14:10:00",
+            lock={
+                "present": True,
+                "mtime": DAY + "T13:34:03",
+                "started": DAY + "T11:35:02",
+                "label": "afternoon refresh",
+            },
+        )
+
+    def test_problem_is_sent_once(self) -> None:
+        run_pulse.run(self.root, snap(), self.settings, self.transport)
+        self.assertEqual(run_pulse.run(self.root, self.bad_lock(), self.settings, self.transport), 1)
+        run_pulse.run(self.root, self.bad_lock(), self.settings, self.transport)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("ETL lock is stale", self.sent[0])
+        self.assertNotIn("password", self.sent[0].lower())
+
+    def test_failed_send_is_retried_next_run(self) -> None:
+        run_pulse.run(self.root, snap(), self.settings, self.transport)
+        self.fail = True
+        run_pulse.run(self.root, self.bad_lock(), self.settings, self.transport)
+        self.assertEqual(self.sent, [])
+        self.fail = False
+        run_pulse.run(self.root, self.bad_lock(), self.settings, self.transport)
+        self.assertEqual(len(self.sent), 1)
+
+
 class SettingsTest(unittest.TestCase):
     def test_pulse_is_an_allowed_trigger(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -408,7 +484,8 @@ class SettingsTest(unittest.TestCase):
         self.assertNotIn("ETL_PROJECT", bat.replace("never changes", ""))  # Eric's batch file points at no ETL folder
 
     def test_env_paths_default(self) -> None:
-        self.assertTrue(all(os.path.isabs(v) or v.startswith("\\\\") for v in pulse_collect.DEFAULT_PATHS.values()))
+        # The VM paths are Windows paths, so judge them as Windows paths (a Linux CI runner would call C:\ relative).
+        self.assertTrue(all(PureWindowsPath(v).is_absolute() for v in pulse_collect.DEFAULT_PATHS.values()))
 
 
 if __name__ == "__main__":

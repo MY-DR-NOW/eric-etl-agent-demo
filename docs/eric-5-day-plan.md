@@ -42,6 +42,22 @@ Rules: `watch/pulse.py`. Thresholds: `watch/pulse_rules.json` (optional; tune wi
 VM task: `ERIC VM Pulse`, every 15 minutes (`tools/run_eric_pulse.bat`), registered by `vm/install_eric_vm.ps1`. Tests:
 `tests/test_pulse.py` (30 tests, replaying this week's real incidents).
 
+## Status as of Fri 12/04 evening
+
+| Item | Status |
+|---|---|
+| ETL Pulse code, rules, collector, runner, board | Done. 425 tests pass; lint, types clean |
+| Real-data check: downloader logs from the share, sample VM files | Done. All 8 processes OK, exit 0 |
+| Alert path: a real problem is mailed once; a failed send is retried | Done (fake SMTP tests) |
+| Installer: zip hash, manifest, tests, task definitions | Done in a scratch folder with tasks skipped. Tasks not registered (VM only) |
+| VM package | Built: `eric_vm_20261204.zip` in `sandbox\package` |
+| Runbook for the VM | Done: `docs/eric-pulse-runbook.md` |
+| PR #65 merge | **Needs Amaan** (merges are human; CI rerun after the test fix) |
+| Install on the VM | **Needs Amaan / VM admin** (cannot be done from the laptop) |
+| Mail switch to send | **Needs Amaan** (decision, Tue 12/08 at the earliest) |
+| Record missing outcomes (11/29, 11/30, 12/01, 12/03, 12/04) | **Needs Amaan** (values are his to record) |
+| Mon to Thu checks, DEV pipeline log, demo | Later days; need the VM and the new pipeline's DEV log |
+
 ## The five days
 
 | Day | Build / do | Owner | Done when |

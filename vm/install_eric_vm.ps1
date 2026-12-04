@@ -70,7 +70,7 @@ foreach ($run in @(@{Name = 'ERIC VM 0810'; At = '8:10am'; Check = '08:00'}, @{N
 # ETL Pulse: every 15 minutes, all day (the rules decide what matters at each hour). A run that overlaps the next is skipped.
 $pulseSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -StartWhenAvailable -MultipleInstances IgnoreNew
 $pulseAction = New-ScheduledTaskAction -Execute "$Target\tools\run_eric_pulse.bat" -Argument ('"{0}"' -f $Python) -WorkingDirectory $Target
-$pulseTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 15)
+$pulseTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 3650)
 Register-ScheduledTask -TaskName 'ERIC VM Pulse' -Action $pulseAction -Trigger $pulseTrigger -Settings $pulseSettings `
     -User $cred.UserName -Password $cred.GetNetworkCredential().Password -Force | Out-Null
 Write-Host "4. registered ERIC VM Pulse every 15 minutes as $($cred.UserName)"

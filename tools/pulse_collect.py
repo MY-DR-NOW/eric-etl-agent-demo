@@ -48,7 +48,9 @@ LABEL = re.compile(r"^[a-z0-9 _\-]{1,40}$")
 POLLER_LINE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}) (.*)$")
 TICK = re.compile(r"tick result: ([A-Z_]{1,20})")
 SFTP_NAME = re.compile(r"^daily_sftp_(\d{8})(?:_\d{6})?\.log$")
-SFTP_NUM = {k: re.compile(r"([\d,]+) " + k + r"\b") for k in ("downloaded", "failed", "skipped")}
+# The downloader's summary is "Downloaded   : 0" (current) or "0 downloaded" (older); both are read, the last one in the tail wins.
+SFTP_COLON = re.compile(r"\b(Downloaded|Failed|Skipped)\s*:\s*([\d,]+)\b", re.IGNORECASE)
+SFTP_WORDS = re.compile(r"\b([\d,]+) (downloaded|failed|skipped)\b", re.IGNORECASE)
 TAIL_BYTES = 16 * 1024 * 1024
 
 
@@ -62,7 +64,7 @@ def _tail_lines(path: Path, max_bytes: int) -> List[str]:
         size = fh.tell()
         fh.seek(max(0, size - max_bytes))
         data = fh.read()
-    lines = data.decode("utf-8", errors="replace").splitlines()
+    lines = data.decode("utf-8-sig", errors="replace").splitlines()
     return lines[1:] if size > max_bytes else lines  # the first line of a cut tail is partial
 
 
@@ -131,7 +133,7 @@ def read_lock(path: Path) -> Dict[str, Any]:
     if not path.exists():
         return {"readable": True, "present": False}
     try:
-        text = path.read_text(encoding="utf-8", errors="replace").strip()[:200]
+        text = path.read_text(encoding="utf-8-sig", errors="replace").strip()[:200]
         mtime = _mtime(path)
     except OSError:
         return {"readable": False, "present": True}
@@ -172,7 +174,7 @@ def read_poller(folder: Path, today: date) -> Dict[str, Any]:
                 if m.group(1)[:10] == today.isoformat():
                     res = out["results_today"]
                     res[t.group(1)] = res.get(t.group(1), 0) + 1
-        state = json.loads((folder / "state.json").read_text(encoding="utf-8"))
+        state = json.loads((folder / "state.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {"readable": False}
     if isinstance(state, dict):
@@ -184,7 +186,7 @@ def read_poller(folder: Path, today: date) -> Dict[str, Any]:
 
 def read_gate(path: Path, today: date) -> Dict[str, Any]:
     try:
-        state = json.loads(path.read_text(encoding="utf-8"))
+        state = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {"readable": False}
     day = state.get(today.isoformat(), {}) if isinstance(state, dict) else {}
@@ -211,9 +213,12 @@ def read_sftp(folder: Path, today: date) -> Dict[str, Any]:
         for p in sorted(names):
             tail = "\n".join(_tail_lines(p, 8 * 1024)[-40:])
             run: Dict[str, Any] = {"name": p.name, "mtime": _mtime(p), "completed": "Completed" in tail}
-            for key, rx in SFTP_NUM.items():
-                found = rx.findall(tail)
-                run[key] = _int(found[-1]) if found else None
+            for key in ("downloaded", "failed", "skipped"):
+                run[key] = None
+            for word, num in SFTP_COLON.findall(tail):
+                run[word.lower()] = _int(num)
+            for num, word in SFTP_WORDS.findall(tail):
+                run[word.lower()] = _int(num)
             runs.append(run)
     except OSError:
         return {"readable": False}
