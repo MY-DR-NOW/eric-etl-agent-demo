@@ -52,7 +52,7 @@ def load_settings(path: Optional[Path] = None) -> MailSettings:
     path = settings_path() if path is None else path
     if not path.exists():
         return MailSettings("file", (), ("FAIL", "ANOMALY", "DEADMAN", "PULSE"), "")
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8-sig"))  # PowerShell writes a BOM; accept it
     mode = raw.get("mode", "file")
     if mode not in MODES:
         raise ValueError("eric_mail.json: mode must be 'file' or 'send'")

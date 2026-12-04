@@ -488,5 +488,34 @@ class SettingsTest(unittest.TestCase):
         self.assertTrue(all(PureWindowsPath(v).is_absolute() for v in pulse_collect.DEFAULT_PATHS.values()))
 
 
+class RegressionTest(unittest.TestCase):
+    """12/04 first VM run: a 'Created' INFO line was read as a failed run; a BOM in the mail file refused the settings."""
+
+    def test_created_line_is_not_a_finished_run(self) -> None:
+        lines = [
+            "2026-12-04 08:36:12, PIPELINE_RUN, INFO, Created ETL_PIPELINE_RUN run_id=775",
+            "2026-12-04 09:10:30, PIPELINE_RUN, SUCCESS, run_id=775 | ETL complete: 2",
+            "success, 0 failed, 10357 skipped.",
+        ]
+        out = pulse_collect.parse_etl_lines(lines, date(2026, 12, 4))
+        self.assertEqual([r["run_id"] for r in out["runs"]], [775])
+        self.assertEqual(out["runs"][0]["status"], "SUCCESS")
+        self.assertEqual(pulse.judge(snap(etl=out)), [])
+
+    def test_a_run_that_really_failed_still_alerts(self) -> None:
+        lines = ["2026-12-04 09:10:30, PIPELINE_RUN, FAILED, run_id=776 | ETL complete: 1 success, 2 failed, 0 skipped"]
+        out = pulse_collect.parse_etl_lines(lines, date(2026, 12, 4))
+        self.assertEqual(keys(pulse.judge(snap(etl=out))), ["RUN_FAILED"])
+
+    def test_mail_settings_with_a_bom_are_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "eric_mail.json"
+            p.write_text(
+                json.dumps({"mode": "file", "recipients": [], "send_on": ["PULSE"], "smtp_config": ""}),
+                encoding="utf-8-sig",
+            )
+            self.assertEqual(mailer.load_settings(p).send_on, ("PULSE",))
+
+
 if __name__ == "__main__":
     unittest.main()
