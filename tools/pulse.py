@@ -1,0 +1,255 @@
+"""ETL Pulse run: collect -> judge -> mail anything new -> write the status board. Every 15 minutes on the VM.
+
+    python tools/pulse.py                              # collect from the live ETL files (VM)
+    python tools/pulse.py --snapshot snap.json         # judge a saved snapshot (tests, replays, the laptop)
+    python tools/pulse.py --publish "<share folder>"   # also copy the board there (failure is logged, never fatal)
+
+Writes under sandbox/pulse/: latest.json (this run), history.jsonl (one line per run), state.json (what was already mailed),
+board.html (the status board people open). A problem is mailed once (by its key); CRITICAL at any hour, WARN in working hours.
+Mail follows watch/eric_mail.json like the brief: mode "file" writes the message to sandbox/mail and sends nothing; a message goes
+out only when "PULSE" is in send_on. Exit 0 = no open problem, 1 = at least one WARN or CRITICAL is open, 2 = could not run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import shutil
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from tools import pulse_collect  # noqa: E402
+from watch import mailer  # noqa: E402
+from watch import pulse as rules  # noqa: E402
+
+RULES_FILE = ROOT / "watch" / "pulse_rules.json"
+
+
+def _load_json(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _hm(ts: Any) -> str:
+    return str(ts)[11:16] if ts else "-"
+
+
+def facts(snap: Dict[str, Any]) -> Dict[str, str]:
+    """One plain line per process for the board: counts and times only."""
+    etl, lock, sftp = snap.get("etl") or {}, snap.get("lock") or {}, snap.get("sftp") or {}
+    poller, gate, audit = snap.get("poller") or {}, snap.get("gate") or {}, snap.get("audit") or {}
+    runs = sftp.get("runs_today") or []
+    new_files = sum(int(r.get("downloaded") or 0) for r in runs)
+    loaded = etl.get("loaded") or []
+    schema = etl.get("schema") or []
+    total = int(etl.get("lines_today") or 0) + int(etl.get("unparsed_today") or 0)
+    out = {
+        "SFTP": f"{len(runs)} run(s) today, last {_hm(max((r.get('mtime') for r in runs), default=None))}, {new_files} new file(s)",
+        "AUDIT": f"last write {_hm(audit.get('mtime'))}",
+        "GATE": "morning set loaded"
+        if "MORNING_LOADED" in (gate.get("mailed_today") or [])
+        else "morning set not confirmed yet",
+        "LOADS": f"{len(loaded)} load(s) today, {len(etl.get('failed') or [])} failure line(s), last line {_hm(etl.get('last_line'))}",
+        "LOCK": (
+            f"held by {lock.get('label')} since {_hm(lock.get('started'))}, refreshed {_hm(lock.get('mtime'))}"
+            if lock.get("present")
+            else "free"
+        ),
+        "SCHEMA": ", ".join(f"{s.get('target')} {s.get('status')}" for s in schema[-2:]) or "not run today",
+        "REFRESH": f"last tick {_hm(poller.get('last_line'))} ({poller.get('last_result') or '-'}), "
+        f"failed loads {poller.get('failed_loads') or 'none'}",
+        "FORMAT": f"{etl.get('lines_today') or 0} of {total} line(s) today readable",
+    }
+    for code in out:
+        part = {
+            "SFTP": sftp,
+            "AUDIT": audit,
+            "GATE": gate,
+            "LOADS": etl,
+            "LOCK": lock,
+            "SCHEMA": etl,
+            "REFRESH": poller,
+            "FORMAT": etl,
+        }[code]
+        if part.get("readable") is False:
+            out[code] = "Eric cannot read this source"
+    return out
+
+
+COLORS = {"OK": "#1a7f37", "WARN": "#b26b00", "CRITICAL": "#c62828", "UNKNOWN": "#6b7280"}
+WORDS = {"OK": "OK", "WARN": "Look", "CRITICAL": "Act now", "UNKNOWN": "No data"}
+
+
+def board_html(
+    snap: Dict[str, Any], alerts: Sequence[rules.Alert], status: Dict[str, str], history: Sequence[Dict[str, Any]]
+) -> str:
+    e = html.escape
+    f = facts(snap)
+    worst = max(status.values(), key=lambda s: rules.LEVEL_RANK[s]) if status else "UNKNOWN"
+    cards = "".join(
+        f'<div class="card" style="border-top:6px solid {COLORS[status[code]]}">'
+        f'<div class="name">{e(name)}</div><div class="state" style="color:{COLORS[status[code]]}">{WORDS[status[code]]}</div>'
+        f'<div class="fact">{e(f[code])}</div></div>'
+        + ('<div class="arrow">&rarr;</div>' if i < len(rules.PROCESSES) - 1 else "")
+        for i, (code, name) in enumerate(rules.PROCESSES)
+    )
+    rows = (
+        "".join(
+            f'<tr><td><span class="pill" style="background:{COLORS[a.level]}">{WORDS[a.level]}</span></td>'
+            f"<td>{e(dict(rules.PROCESSES)[a.process])}</td><td><b>{e(a.title)}</b><br>{e(a.detail)}</td><td>{e(a.todo)}</td></tr>"
+            for a in alerts
+        )
+        or '<tr><td colspan="4">No open problems.</td></tr>'
+    )
+    today = str(snap.get("now", ""))[:10]
+    marks = "".join(
+        f'<span class="tick" title="{e(str(h.get("now"))[11:16])}: {e(str(h.get("worst")))}" '
+        f'style="background:{COLORS.get(str(h.get("worst")), "#6b7280")}"></span>'
+        for h in history
+        if str(h.get("now", "")).startswith(today)
+    )
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="300">
+<title>Eric ETL Pulse</title>
+<style>
+body{{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#1f2328;background:#f6f8fa}}
+h1{{margin:0 0 4px;font-size:22px}} .sub{{color:#57606a;margin-bottom:18px}}
+.banner{{padding:12px 16px;border-radius:8px;color:#fff;font-weight:600;margin-bottom:18px}}
+.flow{{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin-bottom:22px}}
+.card{{background:#fff;border-radius:8px;padding:10px 12px;width:150px;box-shadow:0 1px 3px rgba(0,0,0,.12)}}
+.name{{font-weight:600;font-size:14px}} .state{{font-weight:700;margin:4px 0}} .fact{{font-size:12px;color:#57606a}}
+.arrow{{align-self:center;color:#8c959f;font-size:20px}}
+table{{border-collapse:collapse;width:100%;background:#fff;border-radius:8px;overflow:hidden}}
+td,th{{text-align:left;padding:8px 10px;border-bottom:1px solid #d0d7de;font-size:13px;vertical-align:top}}
+.pill{{color:#fff;border-radius:10px;padding:2px 8px;font-size:12px;white-space:nowrap}}
+.ticks{{display:flex;gap:2px;margin:6px 0 20px}} .tick{{width:8px;height:22px;border-radius:2px;display:inline-block}}
+.foot{{color:#57606a;font-size:12px;margin-top:16px}}
+</style></head><body>
+<h1>Eric ETL Pulse</h1>
+<div class="sub">Checked {e(str(snap.get("now", ""))[:16].replace("T", " "))} MST &middot; refreshes every 5 minutes &middot;
+counts, times and table names only</div>
+<div class="banner" style="background:{COLORS[worst]}">Overall: {WORDS[worst]} &middot; {len(alerts)} open item(s)</div>
+<div class="flow">{cards}</div>
+<div class="name">Today, one mark per check</div><div class="ticks">{marks}</div>
+<table><tr><th>Level</th><th>Process</th><th>What Eric sees</th><th>What to do</th></tr>{rows}</table>
+<div class="foot">Eric watches and tells; it changes nothing in the ETL. Rules: watch/pulse.py, thresholds: watch/pulse_rules.json.</div>
+</body></html>
+"""
+
+
+def mail_body(new: Sequence[rules.Alert], open_count: int, cleared: Sequence[str]) -> str:
+    lines: List[str] = []
+    for a in new:
+        lines += [
+            f"[{a.level}] {dict(rules.PROCESSES)[a.process]}: {a.title}",
+            f"  {a.detail}",
+            f"  What to do: {a.todo}",
+            "",
+        ]
+    lines.append(f"Open problems now: {open_count}.")
+    if cleared:
+        lines.append("Cleared since the last check: " + "; ".join(cleared))
+    lines.append("Status board: C:\\ERIC\\sandbox\\pulse\\board.html on the VM (and the share copy if published).")
+    return "\n".join(lines) + "\n"
+
+
+def run(
+    root: Path,
+    snap: Dict[str, Any],
+    settings: Optional[mailer.MailSettings],
+    transport: mailer.Transport,
+    publish: Optional[Path] = None,
+) -> int:
+    out = root / "sandbox" / "pulse"
+    out.mkdir(parents=True, exist_ok=True)
+    now = datetime.fromisoformat(str(snap["now"]))
+    overrides = _load_json(RULES_FILE, {})
+    state_file = out / "state.json"
+    first_run = not state_file.exists()
+    state: Dict[str, Any] = _load_json(state_file, {})
+    poller = snap.get("poller") or {}
+    known_failed = list(state.get("known_failed", []))
+    if first_run:  # a refresh that failed before Eric watched is history, not news
+        known_failed = list(poller.get("failed_loads") or [])
+    alerts = rules.judge(snap, known_failed, overrides)
+    status = rules.process_status(snap, alerts)
+    mailed: Dict[str, str] = dict(state.get("mailed", {}))
+    previous: Dict[str, str] = dict(state.get("open", {}))
+    new = [a for a in alerts if a.key not in mailed and rules.mail_now(a, now, overrides)]
+    cleared = [previous[k] for k in previous if k not in {a.key for a in alerts}]
+    result = "nothing new to send"
+    if new and settings is not None and "PULSE" in settings.send_on:
+        top = new[0]
+        more = f" (+{len(new) - 1} more)" if len(new) > 1 else ""
+        subject = f"Eric ETL Pulse: {top.level} - {top.title}{more}"
+        result = mailer.deliver(
+            settings, subject, mail_body(new, len(alerts), cleared), root / "sandbox" / "mail", now, transport
+        )
+    if not result.startswith("not sent"):  # a message that failed to go out is tried again at the next run
+        for a in new:
+            mailed[a.key] = now.isoformat(timespec="seconds")
+    # A mailed key is forgotten after 3 days unless the problem is still open (then it must not be mailed again).
+    cutoff = (now - timedelta(days=3)).isoformat(timespec="seconds")
+    open_keys = {a.key for a in alerts}
+    mailed = {k: v for k, v in mailed.items() if v >= cutoff or k in open_keys}
+    known = sorted(set(int(x) for x in known_failed) | set(int(x) for x in (poller.get("failed_loads") or [])))
+    new_state = {"mailed": mailed, "known_failed": known, "open": {a.key: a.title for a in alerts}}
+    state_file.write_text(json.dumps(new_state, indent=1, sort_keys=True), encoding="utf-8")
+    worst = max(status.values(), key=lambda s: rules.LEVEL_RANK[s])
+    record = {
+        "now": snap["now"],
+        "worst": worst,
+        "status": status,
+        "alerts": [a.key for a in alerts],
+        "new": [a.key for a in new],
+        "mail": result,
+    }
+    with open(str(out / "history.jsonl"), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, sort_keys=True) + "\n")
+    history = [
+        json.loads(x) for x in (out / "history.jsonl").read_text(encoding="utf-8").splitlines()[-200:] if x.strip()
+    ]
+    (out / "latest.json").write_text(
+        json.dumps({"snapshot": snap, "status": status, "alerts": [a.__dict__ for a in alerts]}, indent=1),
+        encoding="utf-8",
+    )
+    page = board_html(snap, alerts, status, history)
+    (out / "board.html").write_text(page, encoding="utf-8")
+    if publish is not None:
+        try:
+            shutil.copyfile(str(out / "board.html"), str(publish / "eric_board.html"))
+        except OSError as exc:
+            print(f"board not published: {type(exc).__name__}")
+    print(f"pulse {now:%H:%M}: {worst}; {len(alerts)} open, {len(new)} new; mail: {result}")
+    for a in alerts:
+        print(f"  {a.level:8} {a.process:7} {a.title}")
+    return 1 if alerts else 0
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--snapshot", type=Path, help="judge this saved snapshot instead of collecting")
+    ap.add_argument("--publish", type=Path, help="folder to copy board.html into (as eric_board.html)")
+    args = ap.parse_args(argv)
+    try:
+        settings = mailer.load_settings()
+    except ValueError as exc:
+        print(f"mail settings refused: {exc}")
+        return 2
+    snap = _load_json(args.snapshot, None) if args.snapshot else pulse_collect.collect(datetime.now())
+    if not isinstance(snap, dict) or "now" not in snap:
+        print("snapshot not readable")
+        return 2
+    return run(ROOT, snap, settings, mailer.smtp_transport, args.publish)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -32,7 +32,7 @@ def settings_path() -> Path:
 
 
 MODES = {"file", "send"}
-SEND_ON = {"FAIL", "ANOMALY", "WAIT", "PASS", "DEADMAN"}
+SEND_ON = {"FAIL", "ANOMALY", "WAIT", "PASS", "DEADMAN", "PULSE"}  # PULSE = ETL Pulse alerts (tools/pulse.py)
 _ADDR_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 SMTP_KEYS = ("server", "username", "password", "from")
 
@@ -51,7 +51,7 @@ def load_settings(path: Optional[Path] = None) -> MailSettings:
     """Strict: a bad mode, address or trigger is an error, never silently ignored. Missing file = file mode, no recipients."""
     path = settings_path() if path is None else path
     if not path.exists():
-        return MailSettings("file", (), ("FAIL", "ANOMALY", "DEADMAN"), "")
+        return MailSettings("file", (), ("FAIL", "ANOMALY", "DEADMAN", "PULSE"), "")
     raw = json.loads(path.read_text(encoding="utf-8"))
     mode = raw.get("mode", "file")
     if mode not in MODES:
@@ -61,7 +61,7 @@ def load_settings(path: Optional[Path] = None) -> MailSettings:
         raise ValueError("eric_mail.json: recipients must be a list of e-mail addresses")
     send_on = raw.get("send_on", ["FAIL", "ANOMALY", "DEADMAN"])
     if not isinstance(send_on, list) or any(s not in SEND_ON for s in send_on):
-        raise ValueError("eric_mail.json: send_on may hold FAIL, ANOMALY, WAIT, PASS, DEADMAN")
+        raise ValueError("eric_mail.json: send_on may hold FAIL, ANOMALY, WAIT, PASS, DEADMAN, PULSE")
     smtp_config = raw.get("smtp_config", "")
     if mode == "send" and (not recipients or not smtp_config):
         raise ValueError("eric_mail.json: send mode needs recipients and smtp_config")
