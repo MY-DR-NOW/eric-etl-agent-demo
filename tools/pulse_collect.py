@@ -108,7 +108,10 @@ def parse_etl_lines(lines: Iterable[str], today: date) -> Dict[str, Any]:
             f = NAME.search(msg)
             if f:
                 out["failed"].append({"ts": ts, "table": f.group(1)})
-        if part == "PIPELINE_RUN":
+        if part == "PIPELINE_RUN" and status in (
+            "SUCCESS",
+            "FAILED",
+        ):  # "Created ... run_id=N" (INFO) is not a finished run
             rid, counts = RUN_ID.search(msg), RUN_COUNTS.search(msg)
             if rid:
                 run: Dict[str, Any] = {"ts": ts, "run_id": int(rid.group(1)), "status": status}
