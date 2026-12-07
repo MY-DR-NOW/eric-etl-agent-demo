@@ -46,7 +46,7 @@ VM task: `ERIC VM Pulse`, every 15 minutes (`tools/run_eric_pulse.bat`), registe
 
 | Item | Status |
 |---|---|
-| ETL Pulse code, rules, collector, runner, board | Done. 425 tests pass; lint, types clean |
+| ETL Pulse code, rules, collector, runner, board | Done. 432 tests pass on CI (main); lint, types clean |
 | Real-data check: downloader logs from the share, sample VM files | Done. All 8 processes OK, exit 0 |
 | Alert path: a real problem is mailed once; a failed send is retried | Done (fake SMTP tests) |
 | Installer: zip hash, manifest, tests, task definitions | Done in a scratch folder with tasks skipped. Tasks not registered (VM only) |

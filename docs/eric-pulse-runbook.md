@@ -1,6 +1,6 @@
 # ETL Pulse: runbook (VM and laptop)
 
-Short guide for the people who run it. Nothing here changes the ETL. Mail stays in file mode until Amaan says otherwise.
+Short guide for the people who run it. Nothing here changes the ETL. Mail is live to Amaan only (since Mon 12/07). Team recipients are added after the Thu 12/10 sign-off.
 
 ## 1. Merge and package (laptop, Amaan)
 1. Merge PR #65 on GitHub after CI is green (Amaan merges; CLAUDE.md says merges are human).
