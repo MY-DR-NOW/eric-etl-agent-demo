@@ -194,6 +194,11 @@ class StampNowAndPackageTest(unittest.TestCase):
             assert copy is not None
             self.assertEqual(shadow.observed_until(copy), NOW.replace(microsecond=0))
 
+    def test_vm_script_publishes_the_loads_stamp_with_the_list(self) -> None:
+        # Without the stamp on the share, the laptop's dead-man check reads the load list as stale every quiet day.
+        script = (Path(__file__).resolve().parent.parent / "tools" / "run_eric_vm.bat").read_text(encoding="utf-8")
+        self.assertIn('copy /Y sandbox\\feed\\loads_latest.copied_at.txt "%ERIC_SHARE_FEED%', script)
+
     def test_package_has_code_and_manifest_but_no_sandbox_or_data(self) -> None:
         root = Path(__file__).resolve().parent.parent
         with tempfile.TemporaryDirectory() as tmp:

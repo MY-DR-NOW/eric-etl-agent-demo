@@ -23,6 +23,8 @@ echo %DATE% %TIME% start at=%AT% >> %LOG%
 rem Publish the copies to the share the laptop reads. A failure here is logged, never fatal to Eric.
 copy /Y "%ERIC_AUDIT_LOG%" "%ERIC_SHARE_FEED%\events_latest.jsonl" >> %LOG% 2>&1
 copy /Y sandbox\feed\loads_latest.jsonl "%ERIC_SHARE_FEED%\loads_latest.jsonl" >> %LOG% 2>&1
+rem The loads stamp (written by extract_load_log.py) must travel with the list, or the laptop's dead-man check calls the list stale.
+copy /Y sandbox\feed\loads_latest.copied_at.txt "%ERIC_SHARE_FEED%\loads_latest.copied_at.txt" >> %LOG% 2>&1
 "%ERIC_PYTHON%" -c "import datetime;print(datetime.datetime.now().isoformat(timespec='seconds'))" > "%ERIC_SHARE_FEED%\events_latest.copied_at.txt" 2>> %LOG%
 "%ERIC_PYTHON%" tools\shadow_day.py --also-yesterday >> %LOG% 2>&1
 set ERIC_EXIT=%ERRORLEVEL%
