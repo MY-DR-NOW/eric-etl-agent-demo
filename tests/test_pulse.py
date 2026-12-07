@@ -471,6 +471,29 @@ class SendPathTest(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
 
 
+class OpenFailureCountTest(unittest.TestCase):
+    def test_a_reloaded_failure_is_not_counted_on_the_board(self) -> None:
+        etl = {
+            "loaded": [{"ts": "2026-12-07 08:21:30", "table": "HNO_INFO"}],
+            "failed": [
+                {"ts": "2026-12-07 08:05:58", "table": "HNO_INFO"},
+                {"ts": "2026-12-07 10:10:00", "table": "ORDER_PROC"},
+            ],
+            "last_line": "2026-12-07 10:46:00",
+        }
+        out = run_pulse.facts({"etl": etl})
+        self.assertIn("1 failure line(s) not reloaded", out["LOADS"])
+
+    def test_a_failure_after_the_last_reload_still_counts(self) -> None:
+        etl = {
+            "loaded": [{"ts": "2026-12-07 08:21:30", "table": "HNO_INFO"}],
+            "failed": [{"ts": "2026-12-07 09:00:00", "table": "HNO_INFO"}],
+            "last_line": "2026-12-07 10:46:00",
+        }
+        out = run_pulse.facts({"etl": etl})
+        self.assertIn("1 failure line(s) not reloaded", out["LOADS"])
+
+
 class SettingsTest(unittest.TestCase):
     def test_pulse_is_an_allowed_trigger(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

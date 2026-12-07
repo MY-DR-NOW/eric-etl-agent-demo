@@ -50,6 +50,15 @@ def facts(snap: Dict[str, Any]) -> Dict[str, str]:
     new_files = sum(int(r.get("downloaded") or 0) for r in runs)
     loaded = etl.get("loaded") or []
     schema = etl.get("schema") or []
+    # A failure counts on the board only until the same table loads later that day (the same rule the alerts use).
+    still_open = [
+        f
+        for f in etl.get("failed") or []
+        if not any(
+            isinstance(x, dict) and x.get("table") == f.get("table") and str(x.get("ts")) > str(f.get("ts"))
+            for x in loaded
+        )
+    ]
     total = int(etl.get("lines_today") or 0) + int(etl.get("unparsed_today") or 0)
     out = {
         "SFTP": f"{len(runs)} run(s) today, last {_hm(max((r.get('mtime') for r in runs), default=None))}, {new_files} new file(s)",
@@ -57,7 +66,7 @@ def facts(snap: Dict[str, Any]) -> Dict[str, str]:
         "GATE": "morning set loaded"
         if "MORNING_LOADED" in (gate.get("mailed_today") or [])
         else "morning set not confirmed yet",
-        "LOADS": f"{len(loaded)} load(s) today, {len(etl.get('failed') or [])} failure line(s), last line {_hm(etl.get('last_line'))}",
+        "LOADS": f"{len(loaded)} load(s) today, {len(still_open)} failure line(s) not reloaded, last line {_hm(etl.get('last_line'))}",
         "LOCK": (
             f"held by {lock.get('label')} since {_hm(lock.get('started'))}, refreshed {_hm(lock.get('mtime'))}"
             if lock.get("present")
