@@ -19,7 +19,7 @@ import shutil
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 from tools import pulse_collect  # noqa: E402
 from watch import mailer  # noqa: E402
 from watch import pulse as rules  # noqa: E402
+from watch import push as push_mod  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
 
 RULES_FILE = ROOT / "watch" / "pulse_rules.json"
@@ -231,6 +232,7 @@ def run(
     transport: mailer.Transport,
     publish: Optional[Path] = None,
     drill: bool = False,
+    push_sender: Optional[Callable[[str, str, str], Tuple[bool, str]]] = None,
 ) -> int:
     out = root / "sandbox" / "pulse"
     out.mkdir(parents=True, exist_ok=True)
@@ -280,6 +282,22 @@ def run(
     mailed = {k: v for k, v in mailed.items() if v >= cutoff or k in open_keys}
     known = sorted(set(int(x) for x in known_failed) | set(int(x) for x in (poller.get("failed_loads") or [])))
     new_state = {"mailed": mailed, "known_failed": known, "open": {a.key: a.title for a in alerts}}
+    pushed: Dict[str, str] = dict(state.get("pushed", {}))
+    push_note = "push off"
+    if push_sender is not None:
+        sent = failed = 0
+        for a in alerts:
+            if a.level != rules.CRITICAL or a.key in pushed:
+                continue
+            ok, _why = push_mod.send_alert(a, push_sender, drill)  # the reason holds only an error class name
+            if ok:
+                pushed[a.key] = now.isoformat(timespec="seconds")
+                sent += 1
+            else:
+                failed += 1
+        pushed = {k: v for k, v in pushed.items() if v >= cutoff or k in open_keys}
+        push_note = f"push {sent} sent, {failed} failed"
+    new_state["pushed"] = pushed
     state_file.write_text(json.dumps(new_state, indent=1, sort_keys=True), encoding="utf-8")
     worst = max(status.values(), key=lambda s: rules.LEVEL_RANK[s])
     record = {
@@ -306,7 +324,7 @@ def run(
             shutil.copyfile(str(out / "board.html"), str(publish / "eric_board.html"))
         except OSError as exc:
             print(f"board not published: {type(exc).__name__}")
-    print(f"pulse {now:%H:%M}: {worst}; {len(alerts)} open, {len(new)} new; mail: {result}")
+    print(f"pulse {now:%H:%M}: {worst}; {len(alerts)} open, {len(new)} new; mail: {result}; {push_note}")
     for a in alerts:
         print(f"  {a.level:8} {a.process:7} {a.title}")
     return 1 if alerts else 0
@@ -326,7 +344,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if not isinstance(snap, dict) or "now" not in snap:
         print("snapshot not readable")
         return 2
-    return run(ROOT, snap, settings, mailer.smtp_transport, args.publish)
+    try:
+        push_cfg = push_mod.load_push_settings()
+        push_sender = push_mod.make_sender(push_cfg)
+    except (OSError, ValueError) as exc:
+        print(f"push not set up: {type(exc).__name__}")  # alerts still mail and show on the board
+        push_sender = None
+    return run(ROOT, snap, settings, mailer.smtp_transport, args.publish, push_sender=push_sender)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 
 from tools import pulse as run_pulse  # noqa: E402
 from watch import mailer  # noqa: E402
+from watch import push as push_mod  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures" / "pulse"
 DRILL_ROOT = ROOT / "sandbox" / "drill"
@@ -84,6 +85,7 @@ def run_drill(
     root: Path = DRILL_ROOT,
     today: Optional[date] = None,
     transport: Any = None,
+    push_sender: Any = None,
 ) -> int:
     """Runs one scenario through the real pulse code, in the drill folder. Returns the pulse exit code (0 or 1)."""
     root = check_root(root)
@@ -91,7 +93,7 @@ def run_drill(
     settings = mailer.MailSettings("file", (), ("PULSE",), "")  # drill mail is written to a file, never sent
     snap = load_snapshot(name, today)
     send = transport or (lambda smtp, to, text: None)
-    return run_pulse.run(root, snap, settings, send, None, drill=True)
+    return run_pulse.run(root, snap, settings, send, None, drill=True, push_sender=push_sender)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -99,6 +101,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--list", action="store_true", help="list the scenarios")
     ap.add_argument("--scenario", help="a scenario name, or 'all'")
     ap.add_argument("--open", action="store_true", help="open the drill board in the default browser")
+    ap.add_argument("--push", action="store_true", help="also send the drill alert to the phone (only if push is on)")
     args = ap.parse_args(argv)
     if args.list or not args.scenario:
         for name, (_, text, _) in SCENARIOS.items():
@@ -109,9 +112,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if name not in SCENARIOS:
             print(f"unknown scenario: {name} (use --list)")
             return 2
+    push_sender = None
+    if args.push:
+        try:
+            push_sender = push_mod.make_sender(push_mod.load_push_settings())
+        except (OSError, ValueError) as exc:
+            print(f"push not set up: {type(exc).__name__}")
+        if push_sender is None:
+            print("push is off (watch/eric_mail.json push.enabled), so the drill sends no push")
     for name in names:
         print(f"-- drill: {name}")
-        run_drill(name)
+        run_drill(name, push_sender=push_sender)
     board = DRILL_ROOT / "sandbox" / "pulse" / "board.html"
     if args.open and board.exists():
         import webbrowser
