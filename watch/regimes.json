@@ -21,6 +21,43 @@
         "MDN__ProviderDim"
       ],
       "note": "Weekly Monday ProviderDim file is about 10 KB (11/02, 11/09 and 11/16; the 11/16 file arrived 11/18). Amaan confirmed 11/19 it is the normal weekly pattern; written confirmation from the feed owner still to come."
+    },
+    {
+      "name": "tables empty by design",
+      "from": "2026-11-25",
+      "empty_ok": [
+        "MDN__APPT_COMPLETE_STAT",
+        "MDN__ARPB_VISITS",
+        "MDN__BILL_AREA",
+        "MDN__CLARITY_CARRIER",
+        "MDN__CLARITY_COMPONENT",
+        "MDN__CLARITY_DEP",
+        "MDN__CLARITY_EAP",
+        "MDN__CLARITY_EAP_2",
+        "MDN__CLARITY_EDG",
+        "MDN__CLARITY_EPM",
+        "MDN__CLARITY_EPP",
+        "MDN__CLARITY_EPP_2",
+        "MDN__CLARITY_HM_TOPIC",
+        "MDN__CLARITY_LOB",
+        "MDN__CLARITY_MEDICATION",
+        "MDN__CLARITY_PRC",
+        "MDN__CLARITY_RMC",
+        "MDN__CLARITY_TDL_AGE",
+        "MDN__CL_UB_REV_CODE",
+        "MDN__DiagnosisDim",
+        "MDN__FIN_DIV",
+        "MDN__FIN_SUBDIV",
+        "MDN__IB_MESSAGE_REMARKS",
+        "MDN__IDENTITY_ID_TYPE",
+        "MDN__MedicationDim",
+        "MDN__PAT_INIT_CANC",
+        "MDN__PLAN_GRP_BEN_PLAN",
+        "MDN__PLAN_GRP_OT",
+        "MDN__PROV_INIT_CANC",
+        "MDN__ROSTER_PERIOD"
+      ],
+      "note": "Amaan confirmed 12/09 that these 30 tables are expected to arrive empty. Replay 11/25 to 12/06 showed them empty on most days, weekdays and weekends alike (11 to 30 of them each day at 12:00). Empty is reported as INFO, not FAIL. Review by 2027-01-15: if one of them starts arriving with data, or stops arriving, judge it again or remove its entry."
     }
   ]
 }

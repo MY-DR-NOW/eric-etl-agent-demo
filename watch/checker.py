@@ -144,6 +144,16 @@ def small_ok_for(day: date, regimes: Optional[Sequence[Regime]] = None) -> Set[s
     return out
 
 
+def empty_ok_for(day: date, regimes: Optional[Sequence[Regime]] = None) -> Set[str]:
+    """Tables a recorded schedule says are empty by design on `day` (see the empty_ok field in regimes.json)."""
+    regimes = load_regimes() if regimes is None else regimes
+    out: Set[str] = set()
+    for r in regimes:
+        if r.covers(day):
+            out.update(r.empty_ok)
+    return out
+
+
 def evaluate(
     days: Dict[date, List[Event]],
     day: date,
@@ -196,11 +206,22 @@ def evaluate(
             last_good[e.table] = max(e.ts, last_good.get(e.table, e.ts))
     grace = timedelta(minutes=EMPTY_GRACE_MINUTES)
     refilled = sorted(t for t, ts in last_empty.items() if last_good.get(t, ts) > ts)
-    open_empty = sorted(t for t in last_empty if t not in refilled)
+    empty_ok = set(empty_ok_for(day))  # recorded as empty by design: reported as INFO, never as a failure
+    expected_empty = sorted(t for t in last_empty if t in empty_ok and t not in refilled)
+    open_empty = sorted(t for t in last_empty if t not in refilled and t not in empty_ok)
     recent_empty = [t for t in open_empty if upto - last_empty[t] <= grace]
     empties = [t for t in open_empty if t not in recent_empty]
     for t in recent_empty:  # empty right now: still due, not arrived, even if a good copy came earlier
         arrivals.pop(t, None)
+    if expected_empty:
+        findings.append(
+            Finding(
+                "EXPECTED_EMPTY",
+                "INFO",
+                f"{len(expected_empty)} file(s) empty as recorded by design: {_names(expected_empty)}",
+                tuple(expected_empty),
+            )
+        )
     if empties:
         findings.append(
             Finding("EMPTY_FILE", "FAIL", f"{len(empties)} file(s) empty: {_names(empties)}", tuple(empties))
@@ -407,6 +428,7 @@ class Regime:
     cutoff: Optional[time]
     note: str
     small_ok: Tuple[str, ...] = ()  # tables whose small size is expected on these days (reported as INFO)
+    empty_ok: Tuple[str, ...] = ()  # tables whose empty file is expected on these days (reported as INFO, never FAIL)
 
     def covers(self, day: date) -> bool:
         if day < self.start or (self.end is not None and day > self.end):
@@ -446,10 +468,23 @@ def load_regimes(path: Path = REGIMES_FILE) -> List[Regime]:
         small_ok = entry.get("small_ok", [])
         if not isinstance(small_ok, list) or not all(isinstance(t, str) and t for t in small_ok):
             raise ValueError(f"{where}: small_ok must be a list of table names")
-        if not not_due and cutoff is None and not small_ok:
-            raise ValueError(f"{where}: sets no not_due, cutoff or small_ok, so it does nothing")
+        empty_ok = entry.get("empty_ok", [])
+        if not isinstance(empty_ok, list) or not all(isinstance(t, str) and t for t in empty_ok):
+            raise ValueError(f"{where}: empty_ok must be a list of table names")
+        if not not_due and cutoff is None and not small_ok and not empty_ok:
+            raise ValueError(f"{where}: sets no not_due, cutoff, small_ok or empty_ok, so it does nothing")
         out.append(
-            Regime(name, start, end, tuple(_WEEKDAYS[d] for d in days), tuple(not_due), cutoff, note, tuple(small_ok))
+            Regime(
+                name,
+                start,
+                end,
+                tuple(_WEEKDAYS[d] for d in days),
+                tuple(not_due),
+                cutoff,
+                note,
+                tuple(small_ok),
+                tuple(empty_ok),
+            )
         )
     return out
 
