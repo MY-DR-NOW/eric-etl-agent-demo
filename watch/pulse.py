@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from watch import forecast
+from watch import calendar, forecast
 
 CRITICAL = "CRITICAL"
 WARN = "WARN"
@@ -242,7 +242,7 @@ def check_gate(g: Dict[str, Any], now: datetime, r: Dict[str, Any]) -> List[Aler
         ]
     if "MORNING_LOADED" in (g.get("mailed_today") or []):
         return []
-    weekend = now.weekday() >= 5
+    weekend = calendar.is_weekend_like(now.date())
     warn_at = _at(now, r["gate_warn_weekend" if weekend else "gate_warn_weekday"])
     crit_at = _at(now, r["gate_critical_weekend" if weekend else "gate_critical_weekday"])
     if now >= crit_at:
@@ -348,7 +348,11 @@ def check_loads(e: Dict[str, Any], lock: Dict[str, Any], now: datetime, r: Dict[
                     "A long table may be loading; if it stays quiet, check the running process.",
                 )
             )
-    if now.weekday() < 5 and now >= _at(now, r["etl_silent_after_weekday"]) and int(e.get("lines_today") or 0) == 0:
+    if (
+        not calendar.is_weekend_like(now.date())
+        and now >= _at(now, r["etl_silent_after_weekday"])
+        and int(e.get("lines_today") or 0) == 0
+    ):
         out.append(
             Alert(
                 f"ETL_SILENT:{now.date()}",
