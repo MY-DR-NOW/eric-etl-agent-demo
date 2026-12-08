@@ -47,6 +47,14 @@ def _read_history(out: Path) -> List[Dict[str, Any]]:
     return rows
 
 
+def _outcome_days(root: Path) -> Optional[int]:
+    """How many days have a recorded outcome, if this folder keeps the shadow outcomes. None when it does not."""
+    path = root / "sandbox" / "shadow" / "outcomes.jsonl"
+    if not path.exists():
+        return None
+    return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+
+
 def _note_html(note: Dict[str, Any]) -> str:
     e = html.escape
     seen = ", ".join(note.get("seen") or []) or "none in the last 14 days"
@@ -319,9 +327,30 @@ def run(
     )
     page = board_html(snap, alerts, status, history, notes, drill)
     (out / "board.html").write_text(page, encoding="utf-8")
+    try:  # the Control Room is extra: if it cannot be built, the board, mail and push still run
+        from tools import control_room
+
+        room = control_room.build(
+            snap,
+            alerts,
+            status,
+            history,
+            notes,
+            facts(snap),
+            rules.rules_with(overrides),
+            drill=drill,
+            mail_on=bool(settings is not None and settings.mode == "send" and "PULSE" in settings.send_on),
+            push_on=push_sender is not None,
+            outcome_days=_outcome_days(root),
+        )
+        (out / "control_room.html").write_text(room, encoding="utf-8")
+    except Exception as exc:
+        print(f"control room not built: {type(exc).__name__}")
     if publish is not None:
         try:
             shutil.copyfile(str(out / "board.html"), str(publish / "eric_board.html"))
+            if (out / "control_room.html").exists():
+                shutil.copyfile(str(out / "control_room.html"), str(publish / "eric_control_room.html"))
         except OSError as exc:
             print(f"board not published: {type(exc).__name__}")
     print(f"pulse {now:%H:%M}: {worst}; {len(alerts)} open, {len(new)} new; mail: {result}; {push_note}")
