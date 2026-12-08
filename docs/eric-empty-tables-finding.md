@@ -32,3 +32,16 @@ So the 12/06 Sunday false alarm is **not** a weekend-only pattern. A Sunday-only
 ## The 30 tables (names only)
 
 MDN__APPT_COMPLETE_STAT, MDN__ARPB_VISITS, MDN__BILL_AREA, MDN__CLARITY_CARRIER, MDN__CLARITY_COMPONENT, MDN__CLARITY_DEP, MDN__CLARITY_EAP, MDN__CLARITY_EAP_2, MDN__CLARITY_EDG, MDN__CLARITY_EPM, MDN__CLARITY_EPP, MDN__CLARITY_EPP_2, MDN__CLARITY_HM_TOPIC, MDN__CLARITY_LOB, MDN__CLARITY_MEDICATION, MDN__CLARITY_PRC, MDN__CLARITY_RMC, MDN__CLARITY_TDL_AGE, MDN__CL_UB_REV_CODE, MDN__DiagnosisDim, MDN__FIN_DIV, MDN__FIN_SUBDIV, MDN__IB_MESSAGE_REMARKS, MDN__IDENTITY_ID_TYPE, MDN__MedicationDim, MDN__PAT_INIT_CANC, MDN__PLAN_GRP_BEN_PLAN, MDN__PLAN_GRP_OT, MDN__PROV_INIT_CANC, MDN__ROSTER_PERIOD
+
+## Decision (12/09): expected empty
+
+Amaan confirmed the 30 tables are expected to arrive empty. Added as `empty_ok` in `watch/regimes.json` (from 11/25, every day, review by 2027-01-15). Empty files for these tables are reported as INFO (EXPECTED_EMPTY), not EMPTY_FILE FAIL.
+
+Replay 11/05 to 12/06, before and after (`sandbox/replay_before.txt` vs `sandbox/replay_after2.txt`):
+
+- Days scored as problems in the outcomes (11/25, 11/26, 11/27, 11/29, 12/01, 12/02, 12/03, 12/04): all still FAIL by 08:00. Earlier FAILs on 11/25 (07:20) and 11/27 (07:00) now come at 08:00, because the empty files no longer raise FAIL. Lead time on those days is an hour shorter at the first warning.
+- 11/30 (no problem) still FAIL at 08:00: another empty table outside the 30 (MDN__DepartmentDim).
+- 12/06 (no problem): FAIL becomes ANOMALY (SIZE_SHORT on six PRE_AR tables; not decided here).
+- Saturdays 11/28 and 12/05: FAIL becomes PASS.
+
+Still open: the six PRE_AR tables with short files on weekends (12/06), and the empty DepartmentDim on 11/30.
