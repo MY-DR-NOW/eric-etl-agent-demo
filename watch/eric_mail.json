@@ -1,7 +1,20 @@
 {
-  "_readme": "Eric's mail settings. mode 'file' writes each message to sandbox/mail/ and sends nothing (the default until go-live). mode 'send' needs recipients (the Eric e-mail list) and smtp_config (the config.json whose smtp block the storage monitor uses). send_on: which brief verdicts (FAIL, ANOMALY, WAIT, PASS), DEADMAN problems or PULSE alerts (the 15-minute ETL Pulse) trigger a message.",
+  "_readme": "Eric's mail settings. mode 'file' writes each message to sandbox/mail/ and sends nothing (the default until go-live). mode 'send' needs recipients (the Eric e-mail list) and smtp_config (the config.json whose smtp block the storage monitor uses). send_on: which brief verdicts (FAIL, ANOMALY, WAIT, PASS), DEADMAN problems or PULSE alerts (the 15-minute ETL Pulse) trigger a message. push (optional): ntfy phone push for CRITICAL ETL Pulse alerts. Off until enabled and a topic file is set on the VM; the topic is a secret and never goes in this file.",
   "mode": "file",
   "recipients": [],
-  "send_on": ["FAIL", "ANOMALY", "DEADMAN", "PULSE"],
-  "smtp_config": ""
+  "send_on": [
+    "FAIL",
+    "ANOMALY",
+    "DEADMAN",
+    "PULSE"
+  ],
+  "smtp_config": "",
+  "push": {
+    "enabled": false,
+    "topic_file": "",
+    "server": "https://ntfy.sh",
+    "levels": [
+      "CRITICAL"
+    ]
+  }
 }

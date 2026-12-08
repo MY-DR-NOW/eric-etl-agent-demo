@@ -60,3 +60,17 @@ The defaults and their meanings are in `watch/pulse.py` (`DEFAULTS`).
 1. Open `board.html`. All green or amber with a known cause means fine.
 2. Any red: read the "What to do" line. Act on it, or tell Eric's owner.
 3. Once a week: look at `C:\ERIC\sandbox\pulse\history.jsonl` for repeats.
+
+## Phone push (off until Amaan switches it on)
+
+ERIC can send each new CRITICAL alert to a phone (ntfy). It is off in the repo and on the VM until these steps are done by Amaan.
+The topic is a secret: never paste it into chat, a file, a ticket or a commit.
+
+1. Create a topic name of 20 to 64 letters, digits, - or _ (for example from a password generator). Save it as one line in a file
+   under `C:\ERIC_config\`, such as `C:\ERIC_config\eric_push_topic.txt`. Only that folder should be readable by the service account.
+2. Subscribe the phone to that topic in the ntfy app.
+3. In `C:\ERIC_config\eric_mail.json`, set `"push": {"enabled": true, "topic_file": "C:\ERIC_config\eric_push_topic.txt", "server": "https://ntfy.sh", "levels": ["CRITICAL"]}`.
+   Keep the other keys as they are (mode, recipients, send_on, smtp_config).
+4. Test with a drill, from the VM (C:\ERIC is the install folder): `python tools\drill.py --scenario request_limit --push`.
+   The phone shows "[DRILL] ERIC CRITICAL: ..." within a minute. Nothing real is touched.
+5. To turn it off: set `"enabled": false`. Nothing else changes.
