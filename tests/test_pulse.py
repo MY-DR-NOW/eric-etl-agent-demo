@@ -268,7 +268,7 @@ class CollectorTest(unittest.TestCase):
                 }
             ],
         )
-        self.assertEqual(out["failed"], [{"ts": "2026-12-03 13:30:00", "table": "MDN__PATIENT_3"}])
+        self.assertEqual(out["failed"], [{"ts": "2026-12-03 13:30:00", "table": "MDN__PATIENT_3", "cause": "OTHER"}])
         self.assertEqual(
             out["runs"][0],
             {"ts": "2026-12-03 13:40:00", "run_id": 773, "status": "SUCCESS", "success": 50, "failed": 1, "skipped": 0},

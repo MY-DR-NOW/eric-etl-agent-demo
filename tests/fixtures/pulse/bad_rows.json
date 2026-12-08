@@ -1,0 +1,99 @@
+{
+ "audit": {
+  "mtime": "2026-12-03T13:30:00",
+  "readable": true
+ },
+ "etl": {
+  "failed": [],
+  "last_line": "2026-12-03 10:15:00",
+  "lines_today": 900,
+  "loaded": [
+   {
+    "bad": 500,
+    "final": 0,
+    "src": 500,
+    "stg": 500,
+    "table": "MDN__DEMO_ROWS_A",
+    "ts": "2026-12-03 07:40:00"
+   },
+   {
+    "bad": 500,
+    "final": 0,
+    "src": 500,
+    "stg": 500,
+    "table": "MDN__DEMO_ROWS_B",
+    "ts": "2026-12-03 07:41:00"
+   },
+   {
+    "bad": 500,
+    "final": 0,
+    "src": 500,
+    "stg": 500,
+    "table": "MDN__DEMO_ROWS_C",
+    "ts": "2026-12-03 07:42:00"
+   },
+   {
+    "bad": 0,
+    "final": 1000,
+    "src": 1000,
+    "stg": 1000,
+    "table": "MDN__DEMO_00",
+    "ts": "2026-12-03 08:30:00"
+   },
+   {
+    "bad": 0,
+    "final": 1000,
+    "src": 1000,
+    "stg": 1000,
+    "table": "MDN__DEMO_01",
+    "ts": "2026-12-03 07:31:00"
+   },
+   {
+    "bad": 0,
+    "final": 1000,
+    "src": 1000,
+    "stg": 1000,
+    "table": "MDN__DEMO_02",
+    "ts": "2026-12-03 08:32:00"
+   }
+  ],
+  "readable": true,
+  "runs": [],
+  "schema": [],
+  "unparsed_today": 0
+ },
+ "gate": {
+  "mailed_today": [
+   "MORNING_LOADED"
+  ],
+  "readable": true
+ },
+ "lock": {
+  "present": false,
+  "readable": true
+ },
+ "now": "2026-12-03T10:20:00",
+ "poller": {
+  "failed_loads": [],
+  "last_line": "2026-12-03T13:35:02",
+  "last_result": "WAIT",
+  "last_seen_load_id": 103,
+  "readable": true,
+  "results_today": {
+   "WAIT": 40
+  }
+ },
+ "sftp": {
+  "readable": true,
+  "runs_today": [
+   {
+    "completed": true,
+    "downloaded": 60,
+    "failed": 0,
+    "mtime": "2026-12-03T06:15:51",
+    "name": "daily_sftp_20261203_061503.log",
+    "skipped": 22000
+   }
+  ]
+ }
+}

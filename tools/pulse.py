@@ -27,8 +27,35 @@ sys.path.insert(0, str(ROOT))
 from tools import pulse_collect  # noqa: E402
 from watch import mailer  # noqa: E402
 from watch import pulse as rules  # noqa: E402
+from watch import runbook as runbook_mod  # noqa: E402
 
 RULES_FILE = ROOT / "watch" / "pulse_rules.json"
+
+
+def _read_history(out: Path) -> List[Dict[str, Any]]:
+    path = out / "history.jsonl"
+    if not path.exists():
+        return []
+    rows: List[Dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines()[-400:]:
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    return rows
+
+
+def _note_html(note: Dict[str, Any]) -> str:
+    e = html.escape
+    seen = ", ".join(note.get("seen") or []) or "none in the last 14 days"
+    tracker = ", ".join(note.get("tracker") or []) or "none"
+    return (
+        f'<div class="why"><b>Why:</b> {e(note["why"])}<br>'
+        f"<b>Check:</b> {e(note['check'])}<br>"
+        f"<b>Seen before:</b> {e(seen)}<br>"
+        f"<b>Tracker:</b> {e(tracker)} &middot; <b>Owner:</b> {e(note['owner'])}</div>"
+    )
 
 
 def _load_json(path: Path, default: Any) -> Any:
@@ -98,8 +125,13 @@ WORDS = {"OK": "OK", "WARN": "Look", "CRITICAL": "Act now", "UNKNOWN": "No data"
 
 
 def board_html(
-    snap: Dict[str, Any], alerts: Sequence[rules.Alert], status: Dict[str, str], history: Sequence[Dict[str, Any]]
+    snap: Dict[str, Any],
+    alerts: Sequence[rules.Alert],
+    status: Dict[str, str],
+    history: Sequence[Dict[str, Any]],
+    notes: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> str:
+    notes = notes or {}
     e = html.escape
     f = facts(snap)
     worst = max(status.values(), key=lambda s: rules.LEVEL_RANK[s]) if status else "UNKNOWN"
@@ -113,7 +145,10 @@ def board_html(
     rows = (
         "".join(
             f'<tr><td><span class="pill" style="background:{COLORS[a.level]}">{WORDS[a.level]}</span></td>'
-            f"<td>{e(dict(rules.PROCESSES)[a.process])}</td><td><b>{e(a.title)}</b><br>{e(a.detail)}</td><td>{e(a.todo)}</td></tr>"
+            f"<td>{e(dict(rules.PROCESSES)[a.process])}</td>"
+            f"<td><b>{e(a.title)}</b><br>{e(a.detail)}"
+            + (_note_html(notes[a.key]) if a.key in notes else "")
+            + f"</td><td>{e(a.todo)}</td></tr>"
             for a in alerts
         )
         or '<tr><td colspan="4">No open problems.</td></tr>'
@@ -154,15 +189,30 @@ counts, times and table names only</div>
 """
 
 
-def mail_body(new: Sequence[rules.Alert], open_count: int, cleared: Sequence[str]) -> str:
+def mail_body(
+    new: Sequence[rules.Alert],
+    open_count: int,
+    cleared: Sequence[str],
+    notes: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> str:
+    notes = notes or {}
     lines: List[str] = []
     for a in new:
         lines += [
             f"[{a.level}] {dict(rules.PROCESSES)[a.process]}: {a.title}",
             f"  {a.detail}",
             f"  What to do: {a.todo}",
-            "",
         ]
+        if a.key in notes:
+            n = notes[a.key]
+            seen = ", ".join(n.get("seen") or []) or "none in the last 14 days"
+            lines += [
+                f"  Why: {n['why']}",
+                f"  Check: {n['check']}",
+                f"  Seen before: {seen}",
+                f"  Tracker: {', '.join(n.get('tracker') or []) or 'none'}",
+            ]
+        lines.append("")
     lines.append(f"Open problems now: {open_count}.")
     if cleared:
         lines.append("Cleared since the last check: " + "; ".join(cleared))
@@ -190,6 +240,13 @@ def run(
         known_failed = list(poller.get("failed_loads") or [])
     alerts = rules.judge(snap, known_failed, overrides)
     status = rules.process_status(snap, alerts)
+    prior_history = _read_history(out)
+    try:
+        book = runbook_mod.load_runbook()
+    except (OSError, ValueError) as exc:  # a bad runbook must not stop the watch; the alerts still go out without words
+        print(f"runbook not used: {type(exc).__name__}")
+        book = {"alerts": {}, "causes": {}}
+    notes = runbook_mod.explain_all(book, alerts, prior_history, str(snap["now"])[:10])
     mailed: Dict[str, str] = dict(state.get("mailed", {}))
     previous: Dict[str, str] = dict(state.get("open", {}))
     new = [a for a in alerts if a.key not in mailed and rules.mail_now(a, now, overrides)]
@@ -200,7 +257,12 @@ def run(
         more = f" (+{len(new) - 1} more)" if len(new) > 1 else ""
         subject = f"Eric ETL Pulse: {top.level} - {top.title}{more}"
         result = mailer.deliver(
-            settings, subject, mail_body(new, len(alerts), cleared), root / "sandbox" / "mail", now, transport
+            settings,
+            subject,
+            mail_body(new, len(alerts), cleared, notes),
+            root / "sandbox" / "mail",
+            now,
+            transport,
         )
     if not result.startswith("not sent"):  # a message that failed to go out is tried again at the next run
         for a in new:
@@ -230,7 +292,7 @@ def run(
         json.dumps({"snapshot": snap, "status": status, "alerts": [a.__dict__ for a in alerts]}, indent=1),
         encoding="utf-8",
     )
-    page = board_html(snap, alerts, status, history)
+    page = board_html(snap, alerts, status, history, notes)
     (out / "board.html").write_text(page, encoding="utf-8")
     if publish is not None:
         try:
