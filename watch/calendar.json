@@ -1,7 +1,15 @@
 {
-  "_readme": "Holidays are judged like weekends by Eric's gate, silence check and pace comparison. A person edits this file. Dates are YYYY-MM-DD. confirmed: false means the date is proposed and waiting for the ETL owner's confirmation.",
+  "_readme": "Holidays are judged like weekends by Eric's gate, silence check and pace comparison. A person edits this file. Dates are YYYY-MM-DD. confirmed: true means Amaan confirmed the date (12/09).",
   "holidays": [
-    {"date": "2026-12-25", "name": "Christmas Day", "confirmed": false},
-    {"date": "2027-01-01", "name": "New Year's Day", "confirmed": false}
+    {
+      "date": "2026-12-25",
+      "name": "Christmas Day",
+      "confirmed": true
+    },
+    {
+      "date": "2027-01-01",
+      "name": "New Year's Day",
+      "confirmed": true
+    }
   ]
 }
