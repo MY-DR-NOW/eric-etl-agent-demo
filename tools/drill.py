@@ -19,7 +19,7 @@ import shutil
 import sys
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -44,7 +44,11 @@ SCENARIOS: Dict[str, Any] = {
     "bad_rows": ("bad_rows", "Three tables flagged every row bad (columns no longer match).", "BAD_ROWS"),
     "lock_stale": ("stale_lock", "The ETL lock has not been refreshed; every other run is blocked.", "LOCK_STALE"),
     "sftp_nothing_new": ("sftp_nothing_new", "The downloader found nothing new by the cutoff.", "SFTP_NOTHING_NEW"),
-    "morning_late": ("morning_late", "Early morning, nothing loaded yet (early warning comes in P5).", ""),
+    "morning_late": (
+        "morning_late",
+        "Morning past its usual first load, with nothing loaded yet (early warning).",
+        "BEHIND",
+    ),
 }
 
 
@@ -80,6 +84,32 @@ def load_snapshot(name: str, today: Optional[date] = None) -> Dict[str, Any]:
     return shifted
 
 
+def seed_history(root: Path, today: date) -> None:
+    """Ten earlier days of the same kind (weekday or weekend) with normal morning times, so the early warning has a usual to compare."""
+    rows: List[Dict[str, Any]] = []
+    d = today - timedelta(days=1)
+    want_weekend = today.weekday() >= 5
+    while len(rows) < 10:
+        if (d.weekday() >= 5) == want_weekend:
+            i = len(rows)
+            rows.append(
+                {
+                    "now": f"{d.isoformat()}T10:00:00",
+                    "worst": "OK",
+                    "status": {},
+                    "alerts": [],
+                    "new": [],
+                    "mail": "nothing new to send",
+                    "marks": {"sftp_first": f"06:{10 + i % 3:02d}", "load_first": f"07:{30 + i % 5:02d}"},
+                }
+            )
+        d -= timedelta(days=1)
+    out = root / "sandbox" / "pulse"
+    out.mkdir(parents=True, exist_ok=True)
+    lines = [json.dumps(r, sort_keys=True) + "\n" for r in rows]
+    (out / "history.jsonl").write_text("".join(lines), encoding="utf-8")
+
+
 def run_drill(
     name: str,
     root: Path = DRILL_ROOT,
@@ -92,6 +122,8 @@ def run_drill(
     shutil.rmtree(root / "sandbox" / "pulse", ignore_errors=True)  # fresh state: the alert is always new
     settings = mailer.MailSettings("file", (), ("PULSE",), "")  # drill mail is written to a file, never sent
     snap = load_snapshot(name, today)
+    if SCENARIOS[name][2] == "BEHIND":
+        seed_history(root, today or date.today())
     send = transport or (lambda smtp, to, text: None)
     return run_pulse.run(root, snap, settings, send, None, drill=True, push_sender=push_sender)
 

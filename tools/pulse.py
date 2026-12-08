@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 from tools import pulse_collect  # noqa: E402
 from watch import mailer  # noqa: E402
 from watch import pulse as rules  # noqa: E402
+from watch import forecast  # noqa: E402
 from watch import push as push_mod  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
 
@@ -45,6 +46,14 @@ def _read_history(out: Path) -> List[Dict[str, Any]]:
             except ValueError:
                 continue
     return rows
+
+
+def _outcome_days(root: Path) -> Optional[int]:
+    """How many days have a recorded outcome, if this folder keeps the shadow outcomes. None when it does not."""
+    path = root / "sandbox" / "shadow" / "outcomes.jsonl"
+    if not path.exists():
+        return None
+    return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
 
 
 def _note_html(note: Dict[str, Any]) -> str:
@@ -245,9 +254,9 @@ def run(
     known_failed = list(state.get("known_failed", []))
     if first_run:  # a refresh that failed before Eric watched is history, not news
         known_failed = list(poller.get("failed_loads") or [])
-    alerts = rules.judge(snap, known_failed, overrides)
-    status = rules.process_status(snap, alerts)
     prior_history = _read_history(out)
+    alerts = rules.judge(snap, known_failed, overrides, prior_history)
+    status = rules.process_status(snap, alerts)
     try:
         book = runbook_mod.load_runbook()
     except (OSError, ValueError) as exc:  # a bad runbook must not stop the watch; the alerts still go out without words
@@ -307,6 +316,7 @@ def run(
         "alerts": [a.key for a in alerts],
         "new": [a.key for a in new],
         "mail": result,
+        "marks": forecast.marks(snap),
     }
     with open(str(out / "history.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, sort_keys=True) + "\n")
@@ -319,9 +329,31 @@ def run(
     )
     page = board_html(snap, alerts, status, history, notes, drill)
     (out / "board.html").write_text(page, encoding="utf-8")
+    try:  # the Control Room is extra: if it cannot be built, the board, mail and push still run
+        from tools import control_room
+
+        room = control_room.build(
+            snap,
+            alerts,
+            status,
+            history,
+            notes,
+            facts(snap),
+            rules.rules_with(overrides),
+            drill=drill,
+            mail_on=bool(settings is not None and settings.mode == "send" and "PULSE" in settings.send_on),
+            push_on=push_sender is not None,
+            outcome_days=_outcome_days(root),
+            eta=forecast.eta_line(prior_history, now.date(), forecast.marks(snap)),
+        )
+        (out / "control_room.html").write_text(room, encoding="utf-8")
+    except Exception as exc:
+        print(f"control room not built: {type(exc).__name__}")
     if publish is not None:
         try:
             shutil.copyfile(str(out / "board.html"), str(publish / "eric_board.html"))
+            if (out / "control_room.html").exists():
+                shutil.copyfile(str(out / "control_room.html"), str(publish / "eric_control_room.html"))
         except OSError as exc:
             print(f"board not published: {type(exc).__name__}")
     print(f"pulse {now:%H:%M}: {worst}; {len(alerts)} open, {len(new)} new; mail: {result}; {push_note}")
