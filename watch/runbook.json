@@ -1,0 +1,165 @@
+{
+  "_readme": "Plain-words runbook for ETL Pulse. Read-only data, never a prompt. One entry per alert prefix (the part of an alert key before the first colon) under alerts, and one per cause word under causes. Fields: why, check, fix, owner (a role, never a name), tracker (ETL ids). Max 200 characters per text field. A person edits this file; Eric never does.",
+  "alerts": {
+    "SOURCE": {
+      "why": "Eric could not read one of its own inputs, so it does not guess.",
+      "check": "Check that the path named in the alert exists on the VM and that the service account can read it.",
+      "fix": "Restore the path or its permission. Eric shows UNKNOWN until it can read the source again.",
+      "owner": "Technical owner"
+    },
+    "SFTP_NOT_RUN": {
+      "why": "The Epic downloader did not run by 07:00.",
+      "check": "Check the downloader's scheduled task and its log folder for today.",
+      "fix": "Start the downloader, or tell the feed owner if the task itself is broken.",
+      "owner": "Downloader owner"
+    },
+    "SFTP_FAILED": {
+      "why": "One download from the Epic feed failed.",
+      "check": "Read the failed file name in the downloader log for today.",
+      "fix": "Rerun the download for that file.",
+      "owner": "Downloader owner"
+    },
+    "SFTP_NOTHING_NEW": {
+      "why": "No new files arrived from the Epic feed by the cutoff.",
+      "check": "Check whether today is a weekend or holiday, and whether Epic says anything was sent.",
+      "fix": "On a normal quiet day, record it as no problem. Otherwise tell the feed owner.",
+      "owner": "Downloader owner"
+    },
+    "SFTP_INCOMPLETE": {
+      "why": "The newest download log is not finished and has not been written for a while.",
+      "check": "Check that the downloader is still running.",
+      "fix": "Wait, then look again. If it stays stuck, stop it and rerun the download.",
+      "owner": "Downloader owner"
+    },
+    "AUDIT_BEHIND": {
+      "why": "The file audit has not kept up with the downloads.",
+      "check": "Check the file audit task and when events.jsonl was last written.",
+      "fix": "Restart the file audit task.",
+      "owner": "ETL on-call"
+    },
+    "MORNING_NOT_LOADED": {
+      "why": "The morning set is not yet confirmed as loaded.",
+      "check": "Check the gate state and the morning load log.",
+      "fix": "Check whether the morning load is still running. Tell the report owners if it is late.",
+      "owner": "ETL on-call"
+    },
+    "MORNING_LATE": {
+      "why": "The morning set is past its deadline.",
+      "check": "Check which tables are still missing and whether the ETL lock is held.",
+      "fix": "Tell the report owners now, and decide with them whether to wait or skip a table.",
+      "owner": "ETL on-call and report owners"
+    },
+    "LOAD_FAILED": {
+      "why": "A table failed to load and has not loaded since.",
+      "check": "Read the FAILED line for that table in etl_log.csv on the VM. The Cause shown names the likely kind of failure.",
+      "fix": "Fix the cause, then reload the table.",
+      "owner": "ETL on-call"
+    },
+    "RUN_FAILED": {
+      "why": "An ETL run finished with failed tables.",
+      "check": "Find the failed tables in etl_log.csv for that run.",
+      "fix": "Reload the failed tables after their causes are fixed.",
+      "owner": "ETL on-call"
+    },
+    "BAD_ROWS": {
+      "why": "In some loads every row was flagged bad, which usually means the file's columns no longer match the table.",
+      "check": "Compare the file's column names with the table's columns. Check whether the bad count is real.",
+      "fix": "Do not trust those tables until the columns are settled with the feed owner.",
+      "owner": "Data team and feed owner",
+      "tracker": ["ETL-051", "ETL-054", "ETL-055"]
+    },
+    "ETL_QUIET": {
+      "why": "A run holds the lock, but the ETL log has written nothing for a while.",
+      "check": "Check that the running process is still working on a table.",
+      "fix": "Wait. If the quiet period keeps growing, check the process.",
+      "owner": "ETL on-call"
+    },
+    "ETL_SILENT": {
+      "why": "The ETL has written no log line at all today.",
+      "check": "Check the night and morning ETL tasks.",
+      "fix": "Start the task that did not run.",
+      "owner": "ETL on-call"
+    },
+    "LOCK_STALE": {
+      "why": "The ETL lock has not been refreshed, so every other run is blocked.",
+      "check": "Check whether the run that holds the lock is still alive.",
+      "fix": "Clear the lock only after confirming the run has stopped. Eric never clears it.",
+      "owner": "ETL on-call"
+    },
+    "LONG_RUN": {
+      "why": "One run has held the lock for hours, so later runs wait behind it.",
+      "check": "Check which table the run is on.",
+      "fix": "Wait, or check the process if it looks stuck.",
+      "owner": "ETL on-call"
+    },
+    "SCHEMA": {
+      "why": "A schema check failed, so a table may be missing or unreadable in that database.",
+      "check": "Check the database and the table names named in the check.",
+      "fix": "Fix the missing table or permission before the next load.",
+      "owner": "Database owner"
+    },
+    "REFRESH_FAILED": {
+      "why": "An afternoon refresh load failed. The poller does not retry it.",
+      "check": "Read poller.log for that load.",
+      "fix": "Fix the cause, then rerun the refresh by hand.",
+      "owner": "ETL on-call",
+      "tracker": ["ETL-056"]
+    },
+    "REFRESH_CUTOFF": {
+      "why": "The afternoon refresh cutoff passed with no finished encounter load, so the refresh has not run.",
+      "check": "Check the encounter load MDN_ENCOUNTER_LOAD.",
+      "fix": "Tell the report owners. Rerun the refresh when the encounter load finishes.",
+      "owner": "ETL on-call"
+    },
+    "POLLER_SILENT": {
+      "why": "The afternoon poller has not written for a while, and no refresh is running.",
+      "check": "Check the EPIC Afternoon Refresh Poller task.",
+      "fix": "Restart the task.",
+      "owner": "ETL on-call"
+    },
+    "FORMAT": {
+      "why": "Some ETL log lines are in a shape Eric cannot read, so Eric is partly blind.",
+      "check": "Check whether a pipeline release changed the log format today.",
+      "fix": "Update Eric's reader the same day.",
+      "owner": "Eric builder"
+    }
+  },
+  "causes": {
+    "REQUEST_LIMIT": {
+      "why": "The database refused the load because it hit its request limit (SQL error 10928 or 10929).",
+      "check": "Count how many loads ran at the same time, and look at when the first failure happened.",
+      "fix": "Reload the table after the peak has passed. Do not rerun while other loads are still running.",
+      "tracker": ["ETL-057"]
+    },
+    "INSERT_FAILED": {
+      "why": "A row could not be inserted into the staging table.",
+      "check": "Read the FAILED line in etl_log.csv. Compare the file's columns with the table.",
+      "fix": "Fix the cause, then reload the table."
+    },
+    "MERGE_FAILED": {
+      "why": "The merge from staging into production failed.",
+      "check": "Read the FAILED line. Check the key columns and duplicate rows.",
+      "fix": "Fix the data cause, then reload the table."
+    },
+    "FILE_COPY": {
+      "why": "A file could not be copied into the load folder.",
+      "check": "Check that the file exists and that its size matches the source.",
+      "fix": "Copy the file again, then reload the table."
+    },
+    "TRANSFORM_FAILED": {
+      "why": "A transform step failed for this table.",
+      "check": "Read the FAILED line in etl_log.csv.",
+      "fix": "Fix the input to the transform, then reload the table."
+    },
+    "TIMEOUT": {
+      "why": "The step timed out, which often means the database was busy.",
+      "check": "Check whether other loads were running at that time.",
+      "fix": "Reload the table when the database is quiet."
+    },
+    "OTHER": {
+      "why": "The step failed for a reason Eric does not classify.",
+      "check": "Read the FAILED line in etl_log.csv on the VM.",
+      "fix": "Fix the cause, then reload the table."
+    }
+  }
+}

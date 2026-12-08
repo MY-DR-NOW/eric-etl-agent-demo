@@ -27,7 +27,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from tools.extract_load_log import NAME  # noqa: E402
+from tools.extract_load_log import LIMIT, NAME  # noqa: E402
 
 DEFAULT_PATHS = {
     "ERIC_ETL_LOG": r"C:\ETL_PROJECT\logs\etl_log.csv",
@@ -52,6 +52,8 @@ SFTP_NAME = re.compile(r"^daily_sftp_(\d{8})(?:_\d{6})?\.log$")
 SFTP_COLON = re.compile(r"\b(Downloaded|Failed|Skipped)\s*:\s*([\d,]+)\b", re.IGNORECASE)
 SFTP_WORDS = re.compile(r"\b([\d,]+) (downloaded|failed|skipped)\b", re.IGNORECASE)
 TAIL_BYTES = 16 * 1024 * 1024
+TIMEOUT = re.compile(r"timeout|timed out", re.IGNORECASE)
+CAUSE_WORD = re.compile(r"^[A-Z_]{1,40}$")
 
 
 def _int(text: str) -> int:
@@ -70,6 +72,23 @@ def _tail_lines(path: Path, max_bytes: int) -> List[str]:
 
 def _mtime(path: Path) -> str:
     return datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds")
+
+
+def cause_word(part: str, msg: str) -> str:
+    """One fixed word for why a line failed. The message itself is read here and never kept."""
+    if LIMIT.search(msg):
+        return "REQUEST_LIMIT"
+    if part == "FILE_COPY":
+        return "FILE_COPY"
+    if "INSERT FAILED" in msg:
+        return "INSERT_FAILED"
+    if "MERGE FAILED" in msg:
+        return "MERGE_FAILED"
+    if "Transform FAILED" in msg:
+        return "TRANSFORM_FAILED"
+    if TIMEOUT.search(msg):
+        return "TIMEOUT"
+    return "OTHER"
 
 
 def parse_etl_lines(lines: Iterable[str], today: date) -> Dict[str, Any]:
@@ -107,7 +126,10 @@ def parse_etl_lines(lines: Iterable[str], today: date) -> Dict[str, Any]:
         elif status == "FAILED":
             f = NAME.search(msg)
             if f:
-                out["failed"].append({"ts": ts, "table": f.group(1)})
+                cause = cause_word(part, msg)
+                if not CAUSE_WORD.match(cause):  # defensive: only fixed words leave this function
+                    cause = "OTHER"
+                out["failed"].append({"ts": ts, "table": f.group(1), "cause": cause})
         if part == "PIPELINE_RUN" and status in (
             "SUCCESS",
             "FAILED",

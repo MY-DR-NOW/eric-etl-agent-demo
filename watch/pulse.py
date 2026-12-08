@@ -20,6 +20,7 @@ watch/pulse_rules.json, so tuning never needs a code change.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -72,6 +73,7 @@ class Alert:
     title: str
     detail: str
     todo: str
+    cause: str = ""  # one fixed word from the collector (e.g. REQUEST_LIMIT); "" when not known
 
 
 def _hm(text: str) -> time:
@@ -282,14 +284,19 @@ def check_loads(e: Dict[str, Any], lock: Dict[str, Any], now: datetime, r: Dict[
     for f in e.get("failed", []) or []:
         later = [x for x in loaded if x.get("table") == f.get("table") and str(x.get("ts")) > str(f.get("ts"))]
         if not later:
+            cause = str(f.get("cause") or "")
+            if not re.fullmatch(r"[A-Z_]{1,40}", cause):
+                cause = ""
             out.append(
                 Alert(
                     f"LOAD_FAILED:{f.get('table')}:{now.date()}",
                     CRITICAL,
                     "LOADS",
                     f"Table failed to load: {f.get('table')}",
-                    f"Failed at {str(f.get('ts'))[11:16]} and not loaded since.",
+                    f"Failed at {str(f.get('ts'))[11:16]} and not loaded since."
+                    + (f" Cause: {cause}." if cause else ""),
                     "Read the FAILED line in etl_log.csv on the VM, then reload the table.",
+                    cause,
                 )
             )
     for run in e.get("runs", []) or []:
