@@ -18,6 +18,8 @@ enough history) rather than guessing, but still reports empty and unfinished fil
 
 from __future__ import annotations
 
+from watch import calendar
+
 import json
 import statistics
 from collections import defaultdict
@@ -129,7 +131,7 @@ def _names(tables: Sequence[str]) -> str:
 
 
 def _same_daytype(d: date, other: date) -> bool:
-    return (d.weekday() >= 5) == (other.weekday() >= 5)
+    return calendar.is_weekend_like(d) == calendar.is_weekend_like(other)
 
 
 def small_ok_for(day: date, regimes: Optional[Sequence[Regime]] = None) -> Set[str]:

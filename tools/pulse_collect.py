@@ -250,11 +250,43 @@ def read_sftp(folder: Path, today: date) -> Dict[str, Any]:
     return {"readable": True, "runs_today": runs}
 
 
+HEADER_BYTES = 64 * 1024
+COLUMN_NAME = re.compile(r"^[A-Za-z0-9_ ]{1,128}$")
+MAX_COLUMNS = 2000
+
+
+def read_headers(folder: Path, today: date) -> Dict[str, Any]:
+    """Column names from the first line of each file that arrived today. Only the first line is read; nothing past it is kept.
+    A name that does not look like a column name is not kept: the file is counted with names_ok false."""
+    out: Dict[str, Any] = {"readable": True, "files": {}}
+    try:
+        names = sorted(os.listdir(str(folder)))
+    except OSError:
+        return {"readable": False}
+    for name in names:
+        m = NAME.match(name)
+        path = folder / name
+        if not m or not path.is_file():
+            continue
+        if datetime.fromtimestamp(path.stat().st_mtime).date() != today:
+            continue
+        try:
+            with open(str(path), "rb") as fh:
+                head = fh.read(HEADER_BYTES)
+        except OSError:
+            continue
+        first = head.split(b"\n", 1)[0].decode("utf-8-sig", errors="replace").rstrip("\r")
+        cols = first.split("^") if first else []
+        ok = bool(cols) and len(cols) <= MAX_COLUMNS and all(COLUMN_NAME.match(c) for c in cols)
+        out["files"][m.group(1)] = {"count": len(cols), "names_ok": ok, "columns": cols if ok else []}
+    return out
+
+
 def collect(now: datetime, env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     env = dict(os.environ) if env is None else env
     p = {k: Path(env.get(k) or v) for k, v in DEFAULT_PATHS.items()}
     today = now.date()
-    return {
+    snap: Dict[str, Any] = {
         "now": now.isoformat(timespec="seconds"),
         "etl": read_etl(p["ERIC_ETL_LOG"], today),
         "lock": read_lock(p["ERIC_ETL_LOCK"]),
@@ -263,6 +295,10 @@ def collect(now: datetime, env: Optional[Dict[str, str]] = None) -> Dict[str, An
         "audit": read_audit(p["ERIC_AUDIT_LOG"]),
         "sftp": read_sftp(p["ERIC_SFTP_LOGS"], today),
     }
+    # Off unless both are set on the VM (approved 12/08). With them off, the snapshot is exactly as before.
+    if env.get("ERIC_READ_HEADERS") == "1" and env.get("ERIC_INBOX_DIR"):
+        snap["headers"] = read_headers(Path(env["ERIC_INBOX_DIR"]), today)
+    return snap
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:

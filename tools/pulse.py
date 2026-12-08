@@ -19,7 +19,7 @@ import shutil
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -46,6 +46,19 @@ def _read_history(out: Path) -> List[Dict[str, Any]]:
             except ValueError:
                 continue
     return rows
+
+
+def _tables_with_all_rows_bad(snap: Dict[str, Any], share: float) -> Set[str]:
+    """Tables where the bad count is at least the share of the source count (the same rule the BAD_ROWS alert uses)."""
+    out: Set[str] = set()
+    for x in (snap.get("etl") or {}).get("loaded") or []:
+        if (
+            isinstance(x, dict)
+            and int(x.get("src") or 0) > 0
+            and int(x.get("bad") or 0) >= share * int(x.get("src") or 0)
+        ):
+            out.add(str(x.get("table")))
+    return out
 
 
 def _outcome_days(root: Path) -> Optional[int]:
@@ -255,7 +268,14 @@ def run(
     if first_run:  # a refresh that failed before Eric watched is history, not news
         known_failed = list(poller.get("failed_loads") or [])
     prior_history = _read_history(out)
-    alerts = rules.judge(snap, known_failed, overrides, prior_history)
+    today_text = str(snap["now"])[:10]
+    # Column names: compare today with the last normal day's names. The reference is fixed for the whole day, so an alert
+    # does not clear itself at the next run. It is rolled forward only at the first run of a new day.
+    header_latest: Dict[str, List[str]] = dict(state.get("header_latest", {}))
+    header_frozen: Dict[str, List[str]] = dict(state.get("header_frozen", {}))
+    if state.get("header_day") != today_text:
+        header_frozen = dict(header_latest)
+    alerts = rules.judge(snap, known_failed, overrides, prior_history, header_frozen)
     status = rules.process_status(snap, alerts)
     try:
         book = runbook_mod.load_runbook()
@@ -291,6 +311,13 @@ def run(
     mailed = {k: v for k, v in mailed.items() if v >= cutoff or k in open_keys}
     known = sorted(set(int(x) for x in known_failed) | set(int(x) for x in (poller.get("failed_loads") or [])))
     new_state = {"mailed": mailed, "known_failed": known, "open": {a.key: a.title for a in alerts}}
+    bad_today = _tables_with_all_rows_bad(snap, float(rules.rules_with(overrides)["bad_share_warn"]))
+    for table, info in ((snap.get("headers") or {}).get("files") or {}).items():
+        if isinstance(info, dict) and info.get("names_ok") and table not in bad_today:
+            header_latest[table] = list(info.get("columns") or [])
+    new_state["header_latest"] = header_latest
+    new_state["header_frozen"] = header_frozen
+    new_state["header_day"] = today_text
     pushed: Dict[str, str] = dict(state.get("pushed", {}))
     push_note = "push off"
     if push_sender is not None:

@@ -44,6 +44,11 @@ SCENARIOS: Dict[str, Any] = {
     "bad_rows": ("bad_rows", "Three tables flagged every row bad (columns no longer match).", "BAD_ROWS"),
     "lock_stale": ("stale_lock", "The ETL lock has not been refreshed; every other run is blocked.", "LOCK_STALE"),
     "sftp_nothing_new": ("sftp_nothing_new", "The downloader found nothing new by the cutoff.", "SFTP_NOTHING_NEW"),
+    "column_drift": (
+        "column_drift",
+        "One table's column names changed since the last normal day (ETL-051 style).",
+        "COLUMNS",
+    ),
     "morning_late": (
         "morning_late",
         "Morning past its usual first load, with nothing loaded yet (early warning).",
@@ -110,6 +115,15 @@ def seed_history(root: Path, today: date) -> None:
     (out / "history.jsonl").write_text("".join(lines), encoding="utf-8")
 
 
+def seed_columns(root: Path, today: date) -> None:
+    """The last normal day had the old column names; today's fixture has the new one."""
+    out = root / "sandbox" / "pulse"
+    out.mkdir(parents=True, exist_ok=True)
+    yesterday = (today - timedelta(days=1)).isoformat()
+    state = {"header_latest": {"MDN__DEMO_COLS": ["ID", "NAME", "OLD_COL"]}, "header_day": yesterday}
+    (out / "state.json").write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
+
+
 def run_drill(
     name: str,
     root: Path = DRILL_ROOT,
@@ -124,6 +138,8 @@ def run_drill(
     snap = load_snapshot(name, today)
     if SCENARIOS[name][2] == "BEHIND":
         seed_history(root, today or date.today())
+    if SCENARIOS[name][2] == "COLUMNS":
+        seed_columns(root, today or date.today())
     send = transport or (lambda smtp, to, text: None)
     return run_pulse.run(root, snap, settings, send, None, drill=True, push_sender=push_sender)
 

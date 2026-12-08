@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from watch import forecast
+from watch import calendar, forecast
 
 CRITICAL = "CRITICAL"
 WARN = "WARN"
@@ -242,7 +242,7 @@ def check_gate(g: Dict[str, Any], now: datetime, r: Dict[str, Any]) -> List[Aler
         ]
     if "MORNING_LOADED" in (g.get("mailed_today") or []):
         return []
-    weekend = now.weekday() >= 5
+    weekend = calendar.is_weekend_like(now.date())
     warn_at = _at(now, r["gate_warn_weekend" if weekend else "gate_warn_weekday"])
     crit_at = _at(now, r["gate_critical_weekend" if weekend else "gate_critical_weekday"])
     if now >= crit_at:
@@ -348,7 +348,11 @@ def check_loads(e: Dict[str, Any], lock: Dict[str, Any], now: datetime, r: Dict[
                     "A long table may be loading; if it stays quiet, check the running process.",
                 )
             )
-    if now.weekday() < 5 and now >= _at(now, r["etl_silent_after_weekday"]) and int(e.get("lines_today") or 0) == 0:
+    if (
+        not calendar.is_weekend_like(now.date())
+        and now >= _at(now, r["etl_silent_after_weekday"])
+        and int(e.get("lines_today") or 0) == 0
+    ):
         out.append(
             Alert(
                 f"ETL_SILENT:{now.date()}",
@@ -530,11 +534,40 @@ def check_forecast(
     return out
 
 
+def check_columns(
+    snap: Dict[str, Any], remembered: Dict[str, List[str]], now: datetime, r: Dict[str, Any]
+) -> List[Alert]:
+    """Today's column names against the last ones seen on a normal day. Names only, at most five added and five removed."""
+    out: List[Alert] = []
+    files = ((snap.get("headers") or {}).get("files") or {}) if isinstance(snap.get("headers"), dict) else {}
+    for table, info in sorted(files.items()):
+        if not info.get("names_ok") or table not in remembered:
+            continue
+        now_cols, before = list(info.get("columns") or []), list(remembered[table])
+        if now_cols == before:
+            continue
+        added = [c for c in now_cols if c not in before]
+        removed = [c for c in before if c not in now_cols]
+        out.append(
+            Alert(
+                f"COLUMNS:{table}:{now.date()}",
+                WARN,
+                "LOADS",
+                f"Columns changed in {table}",
+                f"{len(now_cols)} column(s) now, {len(before)} before. Added: {_names(added) or 'none'}. "
+                f"Removed: {_names(removed) or 'none'}.",
+                "Compare the file's columns with the table before trusting its load (see ETL-051, ETL-054, ETL-055).",
+            )
+        )
+    return out
+
+
 def judge(
     snapshot: Dict[str, Any],
     known_failed: Sequence[int] = (),
     overrides: Optional[Dict[str, Any]] = None,
     history: Sequence[Dict[str, Any]] = (),
+    remembered_columns: Optional[Dict[str, List[str]]] = None,
 ) -> List[Alert]:
     """Every alert for this snapshot, most severe first. history (earlier days) is used only by the early warning."""
     r = rules_with(overrides)
@@ -552,6 +585,7 @@ def judge(
         + check_refresh(snapshot.get("poller") or {}, lock, known_failed, now, r)
         + check_format(etl, now, r)
         + check_forecast(snapshot, history, now, r)
+        + check_columns(snapshot, remembered_columns or {}, now, r)
     )
     return sorted(alerts, key=lambda a: (-LEVEL_RANK[a.level], a.process, a.key))
 
