@@ -66,7 +66,11 @@
       "check": "Compare the file's column names with the table's columns. Check whether the bad count is real.",
       "fix": "Do not trust those tables until the columns are settled with the feed owner.",
       "owner": "Data team and feed owner",
-      "tracker": ["ETL-051", "ETL-054", "ETL-055"]
+      "tracker": [
+        "ETL-051",
+        "ETL-054",
+        "ETL-055"
+      ]
     },
     "ETL_QUIET": {
       "why": "A run holds the lock, but the ETL log has written nothing for a while.",
@@ -103,7 +107,9 @@
       "check": "Read poller.log for that load.",
       "fix": "Fix the cause, then rerun the refresh by hand.",
       "owner": "ETL on-call",
-      "tracker": ["ETL-056"]
+      "tracker": [
+        "ETL-056"
+      ]
     },
     "REFRESH_CUTOFF": {
       "why": "The afternoon refresh cutoff passed with no finished encounter load, so the refresh has not run.",
@@ -122,6 +128,12 @@
       "check": "Check whether a pipeline release changed the log format today.",
       "fix": "Update Eric's reader the same day.",
       "owner": "Eric builder"
+    },
+    "BEHIND": {
+      "why": "The first download or first table load of the morning has not happened, and it is later than usual for this kind of day.",
+      "check": "Check the downloader or ETL task named in the alert, and the lock. Compare with the usual time shown.",
+      "fix": "Tell the report owners if the morning will be late. Do not rerun anything until the cause is known.",
+      "owner": "ETL on-call"
     }
   },
   "causes": {
@@ -129,7 +141,9 @@
       "why": "The database refused the load because it hit its request limit (SQL error 10928 or 10929).",
       "check": "Count how many loads ran at the same time, and look at when the first failure happened.",
       "fix": "Reload the table after the peak has passed. Do not rerun while other loads are still running.",
-      "tracker": ["ETL-057"]
+      "tracker": [
+        "ETL-057"
+      ]
     },
     "INSERT_FAILED": {
       "why": "A row could not be inserted into the staging table.",

@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 from tools import pulse_collect  # noqa: E402
 from watch import mailer  # noqa: E402
 from watch import pulse as rules  # noqa: E402
+from watch import forecast  # noqa: E402
 from watch import push as push_mod  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
 
@@ -253,9 +254,9 @@ def run(
     known_failed = list(state.get("known_failed", []))
     if first_run:  # a refresh that failed before Eric watched is history, not news
         known_failed = list(poller.get("failed_loads") or [])
-    alerts = rules.judge(snap, known_failed, overrides)
-    status = rules.process_status(snap, alerts)
     prior_history = _read_history(out)
+    alerts = rules.judge(snap, known_failed, overrides, prior_history)
+    status = rules.process_status(snap, alerts)
     try:
         book = runbook_mod.load_runbook()
     except (OSError, ValueError) as exc:  # a bad runbook must not stop the watch; the alerts still go out without words
@@ -315,6 +316,7 @@ def run(
         "alerts": [a.key for a in alerts],
         "new": [a.key for a in new],
         "mail": result,
+        "marks": forecast.marks(snap),
     }
     with open(str(out / "history.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, sort_keys=True) + "\n")
@@ -342,6 +344,7 @@ def run(
             mail_on=bool(settings is not None and settings.mode == "send" and "PULSE" in settings.send_on),
             push_on=push_sender is not None,
             outcome_days=_outcome_days(root),
+            eta=forecast.eta_line(prior_history, now.date(), forecast.marks(snap)),
         )
         (out / "control_room.html").write_text(room, encoding="utf-8")
     except Exception as exc:

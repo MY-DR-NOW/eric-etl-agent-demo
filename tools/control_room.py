@@ -165,6 +165,7 @@ def build(
     mail_on: bool = False,
     push_on: bool = False,
     outcome_days: Optional[int] = None,
+    eta: str = "",
 ) -> str:
     now = datetime.fromisoformat(str(snap["now"]))
     today = now.date().isoformat()
@@ -228,7 +229,7 @@ h2{{font-size:16px;margin:18px 0 6px}}
 @media print{{@page{{size:landscape;margin:8mm}} body{{margin:0;background:#fff}} .pulse{{animation:none}} h2{{margin-top:8px}}}}
 </style></head><body>
 <div class="top"><div><h1>ERIC Control Room</h1>
-<div class="sub">Checked {_e(f"{now:%Y-%m-%d %H:%M}")} MST &middot; {health}</div></div>
+<div class="sub">Checked {_e(f"{now:%Y-%m-%d %H:%M}")} MST &middot; {health}</div><div class="sub"><b>Morning early warning:</b> {_e(eta or "no estimate")}</div></div>
 <div class="badge" style="background:{COLORS[worst]}">Overall: {_e(WORDS[worst])} &middot; {len(alerts)} open</div></div>
 {banner}
 <div class="flow">{flow}</div>

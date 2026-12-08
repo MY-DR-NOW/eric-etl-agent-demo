@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from watch import forecast
+
 CRITICAL = "CRITICAL"
 WARN = "WARN"
 OK = "OK"
@@ -60,6 +62,7 @@ DEFAULTS: Dict[str, Any] = {
     "poller_window": ["09:00", "20:00"],
     "poller_silent_minutes": 20,
     "format_min_lines": 50,
+    "behind_minutes_min": 30,  # early warning: this many minutes after the usual first load, with none yet
     "format_unreadable_share": 0.5,
     "warn_mail_hours": ["06:00", "20:00"],  # WARN mails only inside these hours; CRITICAL at any hour
 }
@@ -484,10 +487,56 @@ def check_format(e: Dict[str, Any], now: datetime, r: Dict[str, Any]) -> List[Al
     return []
 
 
-def judge(
-    snapshot: Dict[str, Any], known_failed: Sequence[int] = (), overrides: Optional[Dict[str, Any]] = None
+def check_forecast(
+    snap: Dict[str, Any], history: Sequence[Dict[str, Any]], now: datetime, r: Dict[str, Any]
 ) -> List[Alert]:
-    """Every alert for this snapshot, most severe first."""
+    """Early warning: the first download or table load of the morning has not happened, and it is later than usual."""
+    out: List[Alert] = []
+    got = forecast.marks(snap)
+    for key, process, what, todo in (
+        (
+            "sftp_first",
+            "SFTP",
+            "download",
+            "Check the downloader task and its log, then tell the report owners if it stays late.",
+        ),
+        (
+            "load_first",
+            "LOADS",
+            "table load",
+            "Check the ETL tasks and the lock; tell the report owners if the morning is late.",
+        ),
+    ):
+        if got.get(key):
+            continue
+        usual = forecast.usual(history, now.date(), key)
+        if usual is None:
+            continue
+        median, late = usual
+        threshold = max(late, median + int(r["behind_minutes_min"]))
+        if now.hour * 60 + now.minute < threshold:
+            continue
+        out.append(
+            Alert(
+                f"BEHIND:{key}:{now.date()}",
+                WARN,
+                process,
+                f"No morning {what} yet, behind the usual time",
+                f"Nothing by {now:%H:%M}. Usual first {what} {forecast.min_to_hm(median)}, "
+                f"late after {forecast.min_to_hm(late)}.",
+                todo,
+            )
+        )
+    return out
+
+
+def judge(
+    snapshot: Dict[str, Any],
+    known_failed: Sequence[int] = (),
+    overrides: Optional[Dict[str, Any]] = None,
+    history: Sequence[Dict[str, Any]] = (),
+) -> List[Alert]:
+    """Every alert for this snapshot, most severe first. history (earlier days) is used only by the early warning."""
     r = rules_with(overrides)
     now = _ts(snapshot.get("now")) or datetime.now()
     etl = snapshot.get("etl") or {}
@@ -502,6 +551,7 @@ def judge(
         + check_schema(etl, now)
         + check_refresh(snapshot.get("poller") or {}, lock, known_failed, now, r)
         + check_format(etl, now, r)
+        + check_forecast(snapshot, history, now, r)
     )
     return sorted(alerts, key=lambda a: (-LEVEL_RANK[a.level], a.process, a.key))
 
