@@ -130,8 +130,12 @@ def board_html(
     status: Dict[str, str],
     history: Sequence[Dict[str, Any]],
     notes: Optional[Dict[str, Dict[str, Any]]] = None,
+    drill: bool = False,
 ) -> str:
     notes = notes or {}
+    drill_banner = (
+        '<div class="banner" style="background:#6b4bd6">DRILL: practice alert, nothing is wrong</div>' if drill else ""
+    )
     e = html.escape
     f = facts(snap)
     worst = max(status.values(), key=lambda s: rules.LEVEL_RANK[s]) if status else "UNKNOWN"
@@ -180,7 +184,7 @@ td,th{{text-align:left;padding:8px 10px;border-bottom:1px solid #d0d7de;font-siz
 <h1>Eric ETL Pulse</h1>
 <div class="sub">Checked {e(str(snap.get("now", ""))[:16].replace("T", " "))} MST &middot; refreshes every 5 minutes &middot;
 counts, times and table names only</div>
-<div class="banner" style="background:{COLORS[worst]}">Overall: {WORDS[worst]} &middot; {len(alerts)} open item(s)</div>
+{drill_banner}<div class="banner" style="background:{COLORS[worst]}">Overall: {WORDS[worst]} &middot; {len(alerts)} open item(s)</div>
 <div class="flow">{cards}</div>
 <div class="name">Today, one mark per check</div><div class="ticks">{marks}</div>
 <table><tr><th>Level</th><th>Process</th><th>What Eric sees</th><th>What to do</th></tr>{rows}</table>
@@ -226,6 +230,7 @@ def run(
     settings: Optional[mailer.MailSettings],
     transport: mailer.Transport,
     publish: Optional[Path] = None,
+    drill: bool = False,
 ) -> int:
     out = root / "sandbox" / "pulse"
     out.mkdir(parents=True, exist_ok=True)
@@ -255,11 +260,13 @@ def run(
     if new and settings is not None and "PULSE" in settings.send_on:
         top = new[0]
         more = f" (+{len(new) - 1} more)" if len(new) > 1 else ""
-        subject = f"Eric ETL Pulse: {top.level} - {top.title}{more}"
+        tag = "[DRILL] " if drill else ""
+        subject = f"{tag}Eric ETL Pulse: {top.level} - {top.title}{more}"
         result = mailer.deliver(
             settings,
             subject,
-            mail_body(new, len(alerts), cleared, notes),
+            ("PRACTICE ALERT (drill): nothing is wrong with the ETL.\n\n" if drill else "")
+            + mail_body(new, len(alerts), cleared, notes),
             root / "sandbox" / "mail",
             now,
             transport,
@@ -292,7 +299,7 @@ def run(
         json.dumps({"snapshot": snap, "status": status, "alerts": [a.__dict__ for a in alerts]}, indent=1),
         encoding="utf-8",
     )
-    page = board_html(snap, alerts, status, history, notes)
+    page = board_html(snap, alerts, status, history, notes, drill)
     (out / "board.html").write_text(page, encoding="utf-8")
     if publish is not None:
         try:
