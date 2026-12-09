@@ -1,6 +1,6 @@
-# Eric: production decision pack (draft, for Wed 2026-11-25)
+# Eric: production decision pack (for the Thu 2026-12-10 sign-off)
 
-Amaan Kalemullah | MY DR NOW Analytics | draft 2026-11-16, numbers to be refreshed on 11/25 with `python tools/pack_numbers.py`
+Amaan Kalemullah | MY DR NOW Analytics | refreshed 2026-12-09. Numbers are from the scorecard run of 12/07; rerun `python tools/pack_numbers.py` on the machine that holds `sandbox/shadow` before the meeting.
 
 ## 1. The decision asked for
 Approve **Level 1 (Inform)**: Eric runs on the VM under the service account and sends its own morning brief and alerts to the data
@@ -27,7 +27,10 @@ days up to then, so the days after are reported separately as the honest test.
 | Window | Days | Hits | False alarms | Missed | Quiet | Not scored yet |
 |---|---|---|---|---|---|---|
 | tuned on (scored on the days the rules were tuned with), 2026-11-05 to 2026-11-13 | 9 | 4 | 1 | 0 | 4 | 0 |
-| after tuning (the honest test), 2026-11-14 to 2026-11-16 | 3 | 0 | 0 | 0 | 2 | 1 |
+| after tuning (the honest test), 2026-11-14 to 2026-12-04 | 18 | 10 | 2 | 0 | — | — |
+| all days, 2026-11-05 to 2026-12-07 | 28 | 15 | 4 | 0 | — | — |
+
+The all-days row includes the after-tuning days and 12/05 to 12/07. Its false alarms are 11/18, 11/30 and Sunday 12/06, plus one in the tuned window. Its one hit after 12/04 is Monday 12/07, a real problem that Eric flagged.
 
 What the hits were:
 - 11/05 and 11/06: files slower than usual, flagged at 07:20.
@@ -44,20 +47,20 @@ Also found by Eric but outside the scored mornings: `MDN_FULL__CLARITY_DEP_2` fa
 | Model calls carry metadata only | payload allow-list and payload log (`watch/report.py`, `sandbox/reports/payloads.jsonl`) |
 | Eric cannot act | no execute function in `watch/`; proposals are logged as "waiting for a person" |
 | Text inside files or logs cannot steer it | actions only from `watch/playbook.json`; 17 of 17 red-team attempts blocked |
-| It is tested | 335 automated tests, 5 required CI checks (lint, types, tests on Python 3.8 and 3.12, secret scan) |
+| It is tested | 517 automated tests (12/09), 5 required CI checks (lint, types, tests on Python 3.8 and 3.12, secret scan) |
 | It does not touch the pipeline | reads copies only; no database login; no change to the ETL, gate or night control |
 
 ## 5. What Level 1 needs (answered by Vaibhavi, 2026-11-16)
 | Need | Answer | Still to do |
 |---|---|---|
 | Run Eric on the VM as `LIVN\svc-vbmtasks`, with its own folder | Yes, once Eric is fully verified and confirmed working well | meet the go-live criteria below, then install |
-| Sender and recipients for the brief and alerts | A separate email list for Eric | Confirmed 11/19: only Amaan on the list for now, set on the VM only (not in the repo) |
+| Sender and recipients for the brief and alerts | A separate email list for Eric | Amaan, 12/09: Vaibhavi and Amaan are always on the list. Set on the VM only (not in the repo), once the sign-off is done |
 | Privacy and security review | Amaan | Signed off by Amaan 11/19 (draft in docs/privacy-security-review-draft.md). A second reader was not used, by Amaan's decision |
 | Owner and on-call for a "Problem" brief | Amaan | Backup confirmed 11/19: Vaibhavi |
 
 ### Go-live criteria for the VM move ("fully verified")
 Approved by Vaibhavi 2026-11-16. The VM dry-run (item 4) may start this week, in parallel with the weekday count.
-The Eric e-mail list holds only Amaan for now (set on the VM only, not in the repo).
+The Eric e-mail list is Vaibhavi and Amaan (set on the VM only, not in the repo; decided 12/09).
 1. At least 10 weekday shadow days after tuning (from 11/14) with 0 missed problems.
 2. At most 1 false alarm a week over those days.
 3. The dead-man check all OK on every one of those days (no missed copy, run or brief).
