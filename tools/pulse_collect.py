@@ -22,7 +22,7 @@ import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -255,30 +255,61 @@ COLUMN_NAME = re.compile(r"^[A-Za-z0-9_ ]{1,128}$")
 MAX_COLUMNS = 2000
 
 
+CABOODLE_DIR = "Caboodle"  # the downloader's Caboodle folder: its table folders sit one level further down
+SKIP_DIRS = ("logs", "_temp")  # the downloader's own folders; they never hold table files
+MAX_FILES = 2000  # bound on file names looked at in one run
+
+
+def _table_folders(root: Path) -> List[Tuple[str, Path]]:
+    """Each table folder one level down, as (key prefix, folder). Caboodle's table folders get the prefix Caboodle/."""
+    out: List[Tuple[str, Path]] = []
+    for entry in sorted(os.scandir(str(root)), key=lambda e: e.name):
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        if entry.name.lower() == CABOODLE_DIR.lower():
+            for sub in sorted(os.scandir(entry.path), key=lambda e: e.name):
+                if sub.is_dir(follow_symlinks=False):
+                    out.append((CABOODLE_DIR + "/", Path(sub.path)))
+        elif not entry.name.startswith("_") and entry.name.lower() not in SKIP_DIRS:
+            out.append(("", Path(entry.path)))
+    return out
+
+
 def read_headers(folder: Path, today: date) -> Dict[str, Any]:
-    """Column names from the first line of each file that arrived today. Only the first line is read; nothing past it is kept.
-    A name that does not look like a column name is not kept: the file is counted with names_ok false."""
+    """Column names from the first line of each file that arrived today, in each table folder under the root (Caboodle's too).
+    Only the first line is read; nothing past it is kept. A name that does not look like a column name is not kept:
+    the file is counted with names_ok false. Files directly in the root are not read."""
     out: Dict[str, Any] = {"readable": True, "files": {}}
     try:
-        names = sorted(os.listdir(str(folder)))
+        folders = _table_folders(folder)
     except OSError:
         return {"readable": False}
-    for name in names:
-        m = NAME.match(name)
-        path = folder / name
-        if not m or not path.is_file():
-            continue
-        if datetime.fromtimestamp(path.stat().st_mtime).date() != today:
-            continue
+    looked = 0
+    for prefix, table_dir in folders:
         try:
-            with open(str(path), "rb") as fh:
-                head = fh.read(HEADER_BYTES)
+            names = sorted(os.listdir(str(table_dir)))
         except OSError:
             continue
-        first = head.split(b"\n", 1)[0].decode("utf-8-sig", errors="replace").rstrip("\r")
-        cols = first.split("^") if first else []
-        ok = bool(cols) and len(cols) <= MAX_COLUMNS and all(COLUMN_NAME.match(c) for c in cols)
-        out["files"][m.group(1)] = {"count": len(cols), "names_ok": ok, "columns": cols if ok else []}
+        for name in names:
+            m = NAME.match(name)
+            if not m:
+                continue
+            looked += 1
+            if looked > MAX_FILES:
+                out["truncated"] = True
+                return out
+            path = table_dir / name
+            try:
+                if not path.is_file() or datetime.fromtimestamp(path.stat().st_mtime).date() != today:
+                    continue
+                with open(str(path), "rb") as fh:
+                    head = fh.read(HEADER_BYTES)
+            except OSError:
+                continue
+            first = head.split(b"\n", 1)[0].decode("utf-8-sig", errors="replace").rstrip("\r")
+            cols = first.split("^") if first else []
+            ok = bool(cols) and len(cols) <= MAX_COLUMNS and all(COLUMN_NAME.match(c) for c in cols)
+            out["files"][prefix + m.group(1)] = {"count": len(cols), "names_ok": ok, "columns": cols if ok else []}
     return out
 
 

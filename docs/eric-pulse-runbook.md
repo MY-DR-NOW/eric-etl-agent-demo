@@ -80,8 +80,10 @@ The topic is a secret: never paste it into chat, a file, a ticket or a commit.
 ERIC can read only the first line (the column names) of each file that arrives today, and warn when the names change from the
 last normal day. Approved by Amaan 12/08. It is off until both settings are set on the VM:
 
-1. Find the folder where the incoming files arrive, and set it as a system environment variable `ERIC_INBOX_DIR` (do not paste the
-   path into chat or a file if it contains a server name).
+1. Set `ERIC_INBOX_DIR` (system environment variable) to the downloader's root folder, the `SFTP_Downloads` folder on the share.
+   ERIC reads each table folder under it (and the `Caboodle` table folders), so the root is the value, not one table's folder.
+   Use the network path (the `\\` form), since the VM's session does not map the drive. Do not paste the path into chat or a
+   file if it contains a server name.
 2. Set `ERIC_READ_HEADERS` to `1`.
 3. Restart the ERIC VM Pulse task, or wait for its next 15-minute run.
 4. Check: `C:\ERIC\sandbox\pulse\state.json` gains a `header_latest` entry after the next normal morning.
