@@ -21,10 +21,17 @@ from watch import pulse as rules  # noqa: E402
 NAME = "MDN__DEMO_COLS__2026_12_03_07_52_10.txt"
 
 
-def inbox_with(content: bytes, name: str = NAME) -> Path:
-    folder = Path(tempfile.mkdtemp())
-    (folder / name).write_bytes(content)
-    return folder
+def inbox_with(content: bytes, name: str = NAME, table: str = "MDN__DEMO_COLS", caboodle: bool = False) -> Path:
+    """The downloader's layout: root/<table>/<file>, or root/Caboodle/<table>/<file>. Returns the root."""
+    root = Path(tempfile.mkdtemp())
+    table_dir = root / "Caboodle" / table if caboodle else root / table
+    table_dir.mkdir(parents=True)
+    (table_dir / name).write_bytes(content)
+    return root
+
+
+def table_file(root: Path, table: str = "MDN__DEMO_COLS", caboodle: bool = False) -> Path:
+    return (root / "Caboodle" / table / NAME) if caboodle else (root / table / NAME)
 
 
 def today_mtime(path: Path) -> None:
@@ -50,8 +57,7 @@ class CollectorTest(unittest.TestCase):
 
     def test_reads_names_from_the_first_line_only(self) -> None:
         folder = inbox_with(b"ID^NAME^VALUE\nSECRET_VALUE_123^x^y\n")
-        path = folder / NAME
-        today_mtime(path)
+        today_mtime(table_file(folder))
         out = pulse_collect.read_headers(folder, date.fromisoformat(DAY))
         info = out["files"]["MDN__DEMO_COLS"]
         self.assertEqual(info["columns"], ["ID", "NAME", "VALUE"])
@@ -60,7 +66,7 @@ class CollectorTest(unittest.TestCase):
 
     def test_a_name_that_is_not_a_column_name_is_counted_not_kept(self) -> None:
         folder = inbox_with(b"ID^bad;name<b>^OK\n")
-        today_mtime(folder / NAME)
+        today_mtime(table_file(folder))
         info = pulse_collect.read_headers(folder, date.fromisoformat(DAY))["files"]["MDN__DEMO_COLS"]
         self.assertEqual(info["count"], 3)
         self.assertFalse(info["names_ok"])
@@ -69,8 +75,58 @@ class CollectorTest(unittest.TestCase):
     def test_files_from_other_days_are_ignored(self) -> None:
         folder = inbox_with(b"ID^NAME\n")
         old = time.mktime(datetime(2026, 12, 1, 9, 0).timetuple())
-        os.utime(folder / NAME, (old, old))
+        os.utime(table_file(folder), (old, old))
         self.assertEqual(pulse_collect.read_headers(folder, date.fromisoformat(DAY))["files"], {})
+
+    def test_each_table_folder_is_read(self) -> None:
+        folder = inbox_with(b"ID^NAME\n")
+        other = folder / "MDN__OTHER_TABLE"
+        other.mkdir()
+        (other / "MDN__OTHER_TABLE__2026_12_03_07_52_10.txt").write_bytes(b"A^B\n")
+        today_mtime(table_file(folder))
+        today_mtime(other / "MDN__OTHER_TABLE__2026_12_03_07_52_10.txt")
+        files = pulse_collect.read_headers(folder, date.fromisoformat(DAY))["files"]
+        self.assertEqual(sorted(files), ["MDN__DEMO_COLS", "MDN__OTHER_TABLE"])
+        self.assertEqual(files["MDN__OTHER_TABLE"]["columns"], ["A", "B"])
+
+    def test_caboodle_tables_are_read_under_their_own_prefix(self) -> None:
+        folder = inbox_with(b"ID^NAME\n", caboodle=True)
+        today_mtime(table_file(folder, caboodle=True))
+        files = pulse_collect.read_headers(folder, date.fromisoformat(DAY))["files"]
+        self.assertEqual(list(files), ["Caboodle/MDN__DEMO_COLS"])
+        self.assertEqual(files["Caboodle/MDN__DEMO_COLS"]["columns"], ["ID", "NAME"])
+
+    def test_files_directly_in_the_root_are_not_read(self) -> None:
+        folder = Path(tempfile.mkdtemp())
+        (folder / NAME).write_bytes(b"ID^NAME\n")
+        today_mtime(folder / NAME)
+        self.assertEqual(pulse_collect.read_headers(folder, date.fromisoformat(DAY))["files"], {})
+
+    def test_logs_and_temp_folders_are_skipped(self) -> None:
+        folder = inbox_with(b"ID^NAME\n")
+        today_mtime(table_file(folder))
+        for skip in ("logs", "_temp"):
+            (folder / skip).mkdir()
+            (folder / skip / NAME).write_bytes(b"X^Y\n")
+            today_mtime(folder / skip / NAME)
+        files = pulse_collect.read_headers(folder, date.fromisoformat(DAY))["files"]
+        self.assertEqual(list(files), ["MDN__DEMO_COLS"])
+
+    def test_the_read_stops_at_the_file_limit(self) -> None:
+        folder = inbox_with(b"ID^NAME\n")
+        other = folder / "MDN__OTHER_TABLE"
+        other.mkdir()
+        (other / "MDN__OTHER_TABLE__2026_12_03_07_52_10.txt").write_bytes(b"A^B\n")
+        today_mtime(table_file(folder))
+        today_mtime(other / "MDN__OTHER_TABLE__2026_12_03_07_52_10.txt")
+        old_limit = pulse_collect.MAX_FILES
+        pulse_collect.MAX_FILES = 1
+        try:
+            out = pulse_collect.read_headers(folder, date.fromisoformat(DAY))
+        finally:
+            pulse_collect.MAX_FILES = old_limit
+        self.assertTrue(out["truncated"])
+        self.assertEqual(len(out["files"]), 1)
 
 
 class RuleTest(unittest.TestCase):
