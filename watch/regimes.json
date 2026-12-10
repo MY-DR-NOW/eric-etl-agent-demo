@@ -45,6 +45,7 @@
         "MDN__CLARITY_RMC",
         "MDN__CLARITY_TDL_AGE",
         "MDN__CL_UB_REV_CODE",
+        "MDN__DepartmentDim",
         "MDN__DiagnosisDim",
         "MDN__FIN_DIV",
         "MDN__FIN_SUBDIV",
@@ -57,7 +58,7 @@
         "MDN__PROV_INIT_CANC",
         "MDN__ROSTER_PERIOD"
       ],
-      "note": "Amaan confirmed 12/09 that these 30 tables are expected to arrive empty. Replay 11/25 to 12/06 showed them empty on most days, weekdays and weekends alike (11 to 30 of them each day at 12:00). Empty is reported as INFO, not FAIL. Review by 2027-01-15: if one of them starts arriving with data, or stops arriving, judge it again or remove its entry."
+      "note": "Amaan confirmed 12/09 that these 30 tables are expected to arrive empty. Amaan confirmed 12/10 that MDN__DepartmentDim (31st) is expected empty too: it arrives as a header line with no rows on most days (14 of 19 recorded days since 11/23). Replay 11/25 to 12/06 showed them empty on most days, weekdays and weekends alike (11 to 30 of them each day at 12:00). Empty is reported as INFO, not FAIL. Review by 2027-01-15: if one of them starts arriving with data, or stops arriving, judge it again or remove its entry."
     }
   ]
 }
