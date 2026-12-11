@@ -21,7 +21,7 @@ Use the live Control Room on the share, then the drill. Nothing in the demo touc
 3. **Live drill (2 min).** Run `python tools\drill.py --scenario request_limit --open` (or `lock_stale` with `--push`).
    Show the purple DRILL banner, the red card, the reasoning panel. If push is on: the phone buzzes with "[DRILL] ERIC CRITICAL".
    Say: "This is a practice alert in a separate folder. Nothing real was touched."
-4. **Early warning (1 min).** Show the drill `morning_late`: "No morning table load yet, usual first load 07:30, late after 08:05."
+4. **Early warning (1 min).** Show the drill `morning_late`: "Nothing by 08:20. Usual first table load 07:32, late after 07:34." (Read the numbers off the page; these are the drill's seeded history, so the live page will show its own.)
    Say: "It warns before the morning is late, not after."
 5. **Track record and what's next (2 min).** Point at the tiles (checks run, alerts raised, mails sent, days with checks) and the
    14-day strip. Then the next steps (weekly backlog, `docs/eric-weekly-backlog.md`).
