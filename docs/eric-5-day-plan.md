@@ -10,7 +10,7 @@ Amaan Kalemullah | MY DR NOW Analytics | written 2026-12-04
 | Load list (did the files load, not just arrive) | Live (PR 46) |
 | Dead-man check (Eric checks itself and the VM tasks) | Live, ALL OK on 12/03 |
 | Morning brief, today page, short alert mail | Built; mail is in **file mode** (writes messages, sends nothing) |
-| Scorecard after tuning (11/14 to 12/04) | 18 days: **6 hits, 1 false alarm, 0 missed**, 5 quiet, 6 without a recorded outcome (11/29, 11/30, 12/01, 12/03, 12/04, plus one incomplete) |
+| Scorecard after tuning (11/14 to 12/04) | 18 days: **10 hits, 2 false alarms (11/18, 11/30), 0 missed**, 5 quiet, 1 incomplete (11/25). Outcomes for 11/29 to 12/04 recorded 12/07 from the logs. Whole window since 11/05 (to 12/07): 28 days, 15 hits, 4 false alarms (incl. Sun 12/06), 0 missed |
 | Tests | 424 automated tests, CI green (lint, types, tests on Python 3.8 and 3.12, secret scan) |
 | Go-live criteria (approved 11/16) | 10 weekdays with 0 misses: met on recorded days. At most 1 false alarm a week: met. Privacy review: signed 11/19. VM dry-run week: running since 11/24. Dead-man daily: to confirm from history |
 
