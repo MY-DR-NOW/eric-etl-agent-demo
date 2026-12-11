@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ERIC architecture</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f8fafc;color:#1a202c;font:15px/1.5 "Segoe UI",Arial,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:24px 20px 60px}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:21px;margin:38px 0 8px;padding-top:12px;border-top:2px solid #cbd5e1}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:6px 0}
+.sub{color:#475569}
+.chips span{display:inline-block;margin:4px 6px 0 0;padding:3px 10px;border-radius:12px;color:#fff;font-size:13px;font-weight:700}
+.on{background:#2f855a}.off{background:#b7791f}.later{background:#64748b}
+.card{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:14px 18px;margin:12px 0}
+.fig{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:10px;margin:12px 0;overflow-x:auto}
+.fig svg{width:100%;height:auto;display:block;min-width:900px}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:13.5px;margin:10px 0}
+th,td{border:1px solid #cbd5e1;padding:6px 9px;text-align:left;vertical-align:top}
+th{background:#e2e8f0}
+ul{margin:6px 0 6px 20px;padding:0}
+code{background:#eef2f7;padding:1px 5px;border-radius:4px;font-size:13px}
+.note{background:#fff8e1;border:1px solid #f0c36d;border-radius:8px;padding:8px 12px}
+table.imp td{font-size:12.5px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+@media print{body{background:#fff}main{max-width:none;padding:0}.fig svg{min-width:0}h2{break-after:avoid}.fig,.card,table{break-inside:avoid}}
+</style></head><body><main>
+<h1>ERIC: architecture, data sources, the final goal and how to improve it</h1>
+<p class="sub">MY DR NOW Analytics · built 2026-12-11 from the repo docs and code · counts, times and table names only, no patient data, no server or sign-in names</p>
+<div class="chips"><span class="on">Level 1 (Inform) live, signed 12/09</span><span class="on">Mail on: Vaibhavi and Amaan</span>
+<span class="on">Control Room on the share</span><span class="off">Phone push OFF (decision)</span><span class="off">Column check OFF (on hold)</span>
+<span class="later">New pipeline log: not covered yet</span></div>
+<p class="note">Why this page exists: to see where ERIC can be better. The <b>red numbers</b> on the diagrams point to the improvement list in <a href="#improve">section 10</a>.</p>
+
+<h2>1. What ERIC is, and the final goal</h2>
+<div class="two">
+<div class="card"><h3>What ERIC is today</h3>
+<p>A read-only agent that watches the EPIC ETL day on the VM. It reads safe copies of the logs and the file audit, judges them with fixed
+rules (no model decides), explains each problem in plain words (why, what to check, which tracker item, seen before) and tells Vaibhavi and Amaan
+once per problem. It changes nothing in the ETL, calls no database and sees no patient values. It began as a demo agent on synthetic data
+(the <code>etl/</code> folder and <code>python -m etl.eric</code>) and moved to the real feed in shadow mode on 11/05.</p></div>
+<div class="card"><h3>The final goal</h3>
+<p>One agent that runs the whole EPIC ETL day on its own: night load, morning set, morning gate, load checks, storage headroom and the
+daily report, with people approving only what is risky. It gets there level by level; each level is earned with measured results, not
+granted by date. A normal morning should need no person. Track record so far: 28 scored days, 15 hits, 4 false alarms, 0 missed.</p></div></div>
+
+<h2>2. The big picture</h2>
+<p>Left: the ETL day that already exists. Middle: ERIC, inside a privacy boundary. Right: who gets told, and the people who act.</p>
+<div class="fig"><svg viewBox="0 0 1240 745" role="img" aria-label="Big picture: the ETL day, ERIC on the VM, and the people and outputs" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs><text x="20" y="24" font-size="14" font-weight="700" fill="#1a202c">The ETL day (ERIC never changes it)</text>
+<text x="410" y="16" font-size="14" font-weight="700" fill="#1a202c">ERIC on the VM (read-only)</text>
+<text x="410" y="32" font-size="11" fill="#475569">Inside this line only names, times and counts are kept</text>
+<text x="900" y="24" font-size="14" font-weight="700" fill="#1a202c">People and outputs</text>
+<rect x="20" y="50" width="300" height="84" rx="8" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="30" y="69" font-size="13" font-weight="700" fill="#1a202c">EPIC source systems</text>
+<text x="30" y="88" font-size="11.5" fill="#2d3748">Clarity and Caboodle extracts</text>
+<rect x="20" y="162" width="300" height="84" rx="8" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="30" y="181" font-size="13" font-weight="700" fill="#1a202c">SFTP downloader</text>
+<text x="30" y="200" font-size="11.5" fill="#2d3748">Daily scheduled task, one folder per table</text>
+<text x="30" y="216" font-size="11.5" fill="#2d3748">(Caboodle tables under their own folder)</text>
+<text x="30" y="232" font-size="11.5" font-weight="700" fill="#2b6cb0">→ ERIC reads: downloader logs</text>
+<rect x="20" y="274" width="300" height="84" rx="8" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="30" y="293" font-size="13" font-weight="700" fill="#1a202c">Downloads folder</text>
+<text x="30" y="312" font-size="11.5" fill="#2d3748">Team share. Morning files usually in by</text>
+<text x="30" y="328" font-size="11.5" fill="#2d3748">about 07:35 (weekends about 09:05)</text>
+<rect x="20" y="386" width="300" height="84" rx="8" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="30" y="405" font-size="13" font-weight="700" fill="#1a202c">File audit</text>
+<text x="30" y="424" font-size="11.5" fill="#2d3748">events.jsonl: SFTP, SDRIVE, PRELOAD stages</text>
+<text x="30" y="440" font-size="11.5" fill="#2d3748">arrived, stable, ready or empty; UTC times</text>
+<text x="30" y="456" font-size="11.5" font-weight="700" fill="#2b6cb0">→ ERIC reads: a copy of the audit log</text>
+<rect x="20" y="498" width="300" height="84" rx="8" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="30" y="517" font-size="13" font-weight="700" fill="#1a202c">ETL pipeline</text>
+<text x="30" y="536" font-size="11.5" fill="#2d3748">Night load, morning set of 30 tables, gate,</text>
+<text x="30" y="552" font-size="11.5" fill="#2d3748">afternoon refresh; log, lock file, gate state</text>
+<text x="30" y="568" font-size="11.5" font-weight="700" fill="#2b6cb0">→ ERIC reads: log, lock, gate, poller</text>
+<rect x="20" y="610" width="300" height="84" rx="8" fill="#f1f3f5" stroke="#868e96" stroke-width="1.5"/>
+<text x="30" y="629" font-size="13" font-weight="700" fill="#1a202c">SQL Server STG and PROD</text>
+<text x="30" y="648" font-size="11.5" fill="#2d3748">Loaded tables, run history, success row;</text>
+<text x="30" y="664" font-size="11.5" fill="#2d3748">storage monitor watches the headroom</text>
+<polyline points="170,134 170,162" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="170,246 170,274" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="170,358 170,386" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="170,470 170,498" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="170,582 170,610" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="395" y="42" width="455" height="622" rx="12" fill="none" stroke="#2b6cb0" stroke-width="2" stroke-dasharray="8 5"/>
+<rect x="410" y="60" width="420" height="104" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="420" y="79" font-size="13" font-weight="700" fill="#1a202c">1  Collectors: copy only safe fields</text>
+<text x="420" y="98" font-size="11.5" fill="#2d3748">Read copies of: ETL log (message text dropped), lock</text>
+<text x="420" y="114" font-size="11.5" fill="#2d3748">file, gate state, afternoon poller, audit log, downloader</text>
+<text x="420" y="130" font-size="11.5" fill="#2d3748">logs. Keep names, times, counts, statuses. Never values.</text>
+<text x="420" y="146" font-size="11.5" fill="#2d3748">File headers (first line only): OFF.</text>
+<rect x="410" y="180" width="420" height="150" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="420" y="199" font-size="13" font-weight="700" fill="#1a202c">2  Judges: fixed rules, no model decides</text>
+<text x="420" y="218" font-size="11.5" fill="#2d3748">Morning Checker at 07:00, 07:20, 08:00, 12:00:</text>
+<text x="420" y="234" font-size="11.5" fill="#2d3748">PASS, WAIT, ANOMALY or FAIL, with the reason.</text>
+<text x="420" y="250" font-size="11.5" fill="#2d3748">Pulse every 15 min, eight cards: SFTP, Audit, Gate,</text>
+<text x="420" y="266" font-size="11.5" fill="#2d3748">Loads, Lock, Schema, Refresh, Format.</text>
+<text x="420" y="282" font-size="11.5" fill="#2d3748">Plus early warning (BEHIND) and column check (OFF).</text>
+<text x="420" y="298" font-size="11.5" fill="#2d3748">One alert per problem; its key stops repeat mail.</text>
+<rect x="410" y="346" width="420" height="78" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="420" y="365" font-size="13" font-weight="700" fill="#1a202c">3  Writers: say it in plain words</text>
+<text x="420" y="384" font-size="11.5" fill="#2d3748">Brief, why, what to check, tracker id, seen-before dates.</text>
+<text x="420" y="400" font-size="11.5" fill="#2d3748">Template text; a model is optional, metadata only.</text>
+<rect x="410" y="440" width="420" height="78" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="420" y="459" font-size="13" font-weight="700" fill="#1a202c">4  Knowledge kept as data (people edit it)</text>
+<text x="420" y="478" font-size="11.5" fill="#2d3748">Regimes (weekend cutoff, 31 tables empty by design),</text>
+<text x="420" y="494" font-size="11.5" fill="#2d3748">holiday calendar, waivers, runbook, playbook, 14-day memory.</text>
+<rect x="410" y="534" width="420" height="78" rx="8" fill="#fde8e8" stroke="#c53030" stroke-width="1.5"/>
+<text x="420" y="553" font-size="13" font-weight="700" fill="#1a202c">5  Dead-man check: ERIC checks itself</text>
+<text x="420" y="572" font-size="11.5" fill="#2d3748">Did ERIC run, copy and write? Are the VM tasks intact?</text>
+<text x="420" y="588" font-size="11.5" fill="#2d3748">It mails only when something is wrong.</text>
+<text x="410" y="640" font-size="10.5" fill="#475569">Runs as the service account; writes only under its own folder.</text>
+<polyline points="620,164 620,180" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="620,330 620,346" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="830,479 840,479 840,255 831,255" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+<polyline points="320,204 345,204 345,85 410,85" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="320,428 360,428 360,110 410,110" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="320,540 375,540 375,135 410,135" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="900" y="60" width="320" height="98" rx="8" fill="#e6f4ea" stroke="#2f855a" stroke-width="1.5"/>
+<text x="910" y="79" font-size="13" font-weight="700" fill="#1a202c">Mail</text>
+<text x="910" y="98" font-size="11.5" fill="#2d3748">To Vaibhavi and Amaan (the Eric list).</text>
+<text x="910" y="114" font-size="11.5" fill="#2d3748">CRITICAL any hour, WARN 06:00 to 20:00.</text>
+<text x="910" y="130" font-size="11.5" fill="#2d3748">Once per problem; also FAIL, ANOMALY, dead-man.</text>
+<rect x="1172.4" y="66" width="39.6" height="16" rx="8" fill="#2f855a"/>
+<text x="1192.2" y="78" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LIVE</text>
+<polyline points="850,109 899,109" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="900" y="176" width="320" height="98" rx="8" fill="#e6f4ea" stroke="#2f855a" stroke-width="1.5"/>
+<text x="910" y="195" font-size="13" font-weight="700" fill="#1a202c">Control Room and board</text>
+<text x="910" y="214" font-size="11.5" fill="#2d3748">Pages on the share, refreshed every 5 min,</text>
+<text x="910" y="230" font-size="11.5" fill="#2d3748">checked every 15: cards, timeline, reasoning,</text>
+<text x="910" y="246" font-size="11.5" fill="#2d3748">14-day strip, track record.</text>
+<rect x="1172.4" y="182" width="39.6" height="16" rx="8" fill="#2f855a"/>
+<text x="1192.2" y="194" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LIVE</text>
+<polyline points="850,225 899,225" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="900" y="292" width="320" height="64" rx="8" fill="#fff4e0" stroke="#b7791f" stroke-width="1.5" stroke-dasharray="5 3"/>
+<text x="910" y="311" font-size="13" font-weight="700" fill="#1a202c">Phone push</text>
+<text x="910" y="330" font-size="11.5" fill="#2d3748">ntfy for CRITICAL only. Off by decision.</text>
+<rect x="1178.8" y="298" width="33.2" height="16" rx="8" fill="#b7791f"/>
+<text x="1195.4" y="310" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">OFF</text>
+<polyline points="850,324 899,324" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="900" y="372" width="320" height="84" rx="8" fill="#e6f4ea" stroke="#2f855a" stroke-width="1.5"/>
+<text x="910" y="391" font-size="13" font-weight="700" fill="#1a202c">Morning brief and today page</text>
+<text x="910" y="410" font-size="11.5" fill="#2d3748">08:10 and 12:10: what loaded, what is late,</text>
+<text x="910" y="426" font-size="11.5" fill="#2d3748">what a person must do.</text>
+<rect x="1172.4" y="378" width="39.6" height="16" rx="8" fill="#2f855a"/>
+<text x="1192.2" y="390" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LIVE</text>
+<polyline points="850,414 899,414" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<polyline points="1060,456 1060,484" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="900" y="484" width="320" height="96" rx="8" fill="#f3e8ff" stroke="#6b46c1" stroke-width="1.5"/>
+<text x="910" y="503" font-size="13" font-weight="700" fill="#1a202c">People decide and act</text>
+<text x="910" y="522" font-size="11.5" fill="#2d3748">Look into it, fix in the ETL, re-run, log it in</text>
+<text x="910" y="538" font-size="11.5" fill="#2d3748">the ETL issue tracker. At Level 1 ERIC changes</text>
+<text x="910" y="554" font-size="11.5" fill="#2d3748">nothing and approves nothing.</text>
+<polyline points="1060,580 1060,726 8,726 8,540 19,540" fill="none" stroke="#475569" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#ah)"/>
+<text x="620" y="720" font-size="11" fill="#475569" text-anchor="middle">people fix the ETL; ERIC only watches and tells</text>
+<circle cx="808" cy="72" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="808" y="76" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<circle cx="786" cy="72" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="786" y="76" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<circle cx="808" cy="192" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="808" y="196" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<circle cx="786" cy="192" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="786" y="196" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<circle cx="764" cy="192" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="764" y="196" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+<circle cx="808" cy="358" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="808" y="362" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+<circle cx="808" cy="452" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="808" y="456" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">12</text>
+<circle cx="808" cy="546" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="808" y="550" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">10</text>
+<circle cx="1156" cy="72" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="1156" y="76" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">7</text>
+<circle cx="1156" cy="188" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="1156" y="192" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">8</text>
+<circle cx="1200" cy="496" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="1200" y="500" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+<circle cx="790" cy="714" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="790" y="718" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">9</text>
+<circle cx="300" cy="62" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="300" y="66" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">14</text>
+<circle cx="300" cy="510" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="300" y="514" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">1</text></svg></div>
+
+<h2>3. The agent, part by part</h2>
+<table class=""><tr><th>Job</th><th>What it does</th><th>Where it lives</th><th>State</th></tr>
+<tr><td>Sense</td><td>Reads safe copies: audit log, ETL log (load list), lock, gate state, afternoon poller, downloader logs, file headers (off)</td><td>watch/events.py, watch/loads.py, tools/pulse_collect.py, tools/extract_load_log.py, tools/refresh_audit_copy.py</td><td>Live</td></tr>
+<tr><td>Judge: morning</td><td>Verdict PASS, WAIT, ANOMALY or FAIL at 07:00, 07:20, 08:00, 12:00 against recent days and recorded schedules</td><td>watch/checker.py, regimes.json, calendar.json, waivers.json</td><td>Live</td></tr>
+<tr><td>Judge: all day</td><td>Pulse: eight cards every 15 minutes, early warning (BEHIND), column check</td><td>watch/pulse.py, watch/forecast.py, pulse_rules.json (optional)</td><td>Live; column check off</td></tr>
+<tr><td>Remember</td><td>Decision log (append only), 14-day memory of earlier problems, Pulse history and state, scorecard outcomes</td><td>watch/decisions.py, watch/memory.py, sandbox/pulse/history.jsonl, state.json, shadow outcomes</td><td>Live; outcomes typed by a person</td></tr>
+<tr><td>Explain</td><td>Why, what to check, fix, owner, tracker ids; plain-words brief; optional model writers (template, DeepSeek, Claude) graded by plain rules</td><td>watch/runbook.py, runbook.json, watch/reporter.py, report.py, report_grader.py, tools/morning_brief.py</td><td>Live; template by default</td></tr>
+<tr><td>Propose</td><td>One playbook action per problem (7 actions); a person approves or rejects; nothing is carried out</td><td>watch/operator.py, playbook.json, watch/approvals.py</td><td>Advise mode only</td></tr>
+<tr><td>Tell</td><td>Mail (file or send), board, Control Room, today page, phone push</td><td>watch/mailer.py, tools/send_brief.py, tools/pulse.py, tools/control_room.py, watch/push.py</td><td>Mail and pages live; push off</td></tr>
+<tr><td>Act</td><td>Start, stop, retry, quarantine, reload</td><td>not built (Levels 2 to 4)</td><td>Not allowed yet</td></tr>
+<tr><td>Self-check</td><td>Dead-man check, VM task drift check, mail self-test</td><td>tools/deadman.py, check_vm_tasks.py, vm/expected_tasks.json, mail_selftest.py</td><td>Live</td></tr>
+<tr><td>Evidence</td><td>Shadow day, replay of past mornings, scorecard, drill, decision-pack numbers</td><td>tools/shadow_day.py, replay_mornings.py, shadow_scorecard.py, drill.py, pack_numbers.py</td><td>Live on the laptop</td></tr>
+<tr><td>Safety</td><td>Field allow-lists, payload log, red-team and injection tests, secret scan, PHI guards on the demo ETL</td><td>etl/guardrails.py, tools/phi_guard.py, scan_secrets.py, tests/ (517 tests)</td><td>Live; CI on every PR</td></tr>
+<tr><td>Deploy</td><td>Zip with manifest and hash, installer, three scheduled tasks</td><td>tools/make_vm_package.py, vm/install_eric_vm.ps1, run_eric_vm.bat, run_eric_pulse.bat</td><td>Manual install</td></tr>
+</table>
+
+<h2>4. Where ERIC gets its data</h2>
+<table><tr><th>Source (read-only copy)</th><th>What it is</th><th>What ERIC keeps</th><th>What is dropped</th><th>Used by</th></tr>
+<tr><td>File audit log</td><td>One line per file event (SFTP, SDRIVE, PRELOAD)</td><td>Time (UTC, shown in MST), table, file name, stage, status, size, rows, columns</td><td>Free-text detail and source reference</td><td>Morning Checker; Pulse SFTP and Audit</td></tr>
+<tr><td>ETL log</td><td>The pipeline's run lines</td><td>Time, table, load id and date, LOADED or FAILED, a cause word from a fixed list</td><td>Message text and SQL text (dropped on the VM before anything is copied)</td><td>Load list; Pulse Loads, Schema, Refresh, Format</td></tr>
+<tr><td>ETL lock file</td><td>Marks a running ETL</td><td>When it was last refreshed</td><td>n/a</td><td>Pulse Lock</td></tr>
+<tr><td>Morning gate state</td><td>Whether the morning set is loaded</td><td>Status words only</td><td>n/a</td><td>Pulse Gate</td></tr>
+<tr><td>Afternoon refresh poller</td><td>Ticks and failed load ids</td><td>Last tick time, load ids</td><td>n/a</td><td>Pulse Refresh</td></tr>
+<tr><td>Downloader logs</td><td>The SFTP downloader's run logs</td><td>Run times, counts of new and failed files</td><td>File contents</td><td>Pulse SFTP</td></tr>
+<tr><td>File headers (OFF)</td><td>First line of each incoming file, one folder level down</td><td>Column names, only if every name is plain</td><td>Everything after line 1</td><td>Pulse Columns (switched off)</td></tr>
+<tr><td>Schedule knowledge (people write it)</td><td>Regimes, holiday calendar, waivers, runbook, playbook</td><td>All of it</td><td>ERIC never writes these files</td><td>Both judges, the writers</td></tr>
+<tr><td>ERIC's own history</td><td>Pulse history and state; shadow decisions and outcomes</td><td>Times, counts, keys, verdicts</td><td>n/a</td><td>Seen-before, early warning, scorecard</td></tr></table>
+<p class="sub">Time zones: the audit log is in UTC; everything ERIC shows is in MST. Text found inside files, logs or headers is data, never an instruction.
+ERIC has no database login, so it cannot see table contents or the team's success row directly.</p>
+
+<h2>5. What runs, and when</h2>
+<div class="fig"><svg viewBox="0 0 1240 452" role="img" aria-label="What runs and when: VM tasks, laptop shadow routine, drill" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs><text x="18" y="26" font-size="13" font-weight="700" fill="#1a202c">VM tasks ERIC VM 0810 and ERIC VM 1210 (08:10 and 12:10)</text>
+<rect x="18" y="34" width="140" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="26" y="53" font-size="12.5" font-weight="700" fill="#1a202c">Load list</text>
+<text x="26" y="72" font-size="11" fill="#2d3748">from the ETL log,</text>
+<text x="26" y="88" font-size="11" fill="#2d3748">safe fields only</text>
+<rect x="170" y="34" width="140" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="178" y="53" font-size="12.5" font-weight="700" fill="#1a202c">Audit copy</text>
+<text x="178" y="72" font-size="11" fill="#2d3748">read live, with a</text>
+<text x="178" y="88" font-size="11" fill="#2d3748">copy-time stamp</text>
+<polyline points="159,67 169,67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="322" y="34" width="140" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="330" y="53" font-size="12.5" font-weight="700" fill="#1a202c">Publish</text>
+<text x="330" y="72" font-size="11" fill="#2d3748">copies to the</text>
+<text x="330" y="88" font-size="11" fill="#2d3748">team share</text>
+<polyline points="311,67 321,67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="474" y="34" width="140" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="482" y="53" font-size="12.5" font-weight="700" fill="#1a202c">Shadow day</text>
+<text x="482" y="72" font-size="11" fill="#2d3748">judge today and</text>
+<text x="482" y="88" font-size="11" fill="#2d3748">yesterday</text>
+<polyline points="463,67 473,67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="626" y="34" width="140" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="634" y="53" font-size="12.5" font-weight="700" fill="#1a202c">Morning brief</text>
+<text x="634" y="72" font-size="11" fill="#2d3748">plain-words</text>
+<text x="634" y="88" font-size="11" fill="#2d3748">summary</text>
+<polyline points="615,67 625,67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="778" y="34" width="140" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="786" y="53" font-size="12.5" font-weight="700" fill="#1a202c">Dead-man</text>
+<text x="786" y="72" font-size="11" fill="#2d3748">ERIC and the VM</text>
+<text x="786" y="88" font-size="11" fill="#2d3748">tasks checked</text>
+<polyline points="767,67 777,67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="930" y="34" width="140" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="938" y="53" font-size="12.5" font-weight="700" fill="#1a202c">Today page</text>
+<text x="938" y="72" font-size="11" fill="#2d3748">one page for</text>
+<text x="938" y="88" font-size="11" fill="#2d3748">the day</text>
+<polyline points="919,67 929,67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1082" y="34" width="140" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="1090" y="53" font-size="12.5" font-weight="700" fill="#1a202c">Mail</text>
+<text x="1090" y="72" font-size="11" fill="#2d3748">if Look, Problem</text>
+<text x="1090" y="88" font-size="11" fill="#2d3748">or dead-man fail</text>
+<polyline points="1071,67 1081,67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="18" y="138" font-size="13" font-weight="700" fill="#1a202c">VM task ERIC VM Pulse (every 15 minutes, all day)</text>
+<rect x="18" y="146" width="190" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="26" y="165" font-size="12.5" font-weight="700" fill="#1a202c">Collect</text>
+<text x="26" y="184" font-size="11" fill="#2d3748">ETL log, lock, gate, poller,</text>
+<text x="26" y="200" font-size="11" fill="#2d3748">audit, downloader logs</text>
+<rect x="220" y="146" width="190" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="228" y="165" font-size="12.5" font-weight="700" fill="#1a202c">Judge</text>
+<text x="228" y="184" font-size="11" fill="#2d3748">8 cards, early warning,</text>
+<text x="228" y="200" font-size="11" fill="#2d3748">column check (OFF)</text>
+<polyline points="209,179 219,179" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="422" y="146" width="190" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="430" y="165" font-size="12.5" font-weight="700" fill="#1a202c">Alert once</text>
+<text x="430" y="184" font-size="11" fill="#2d3748">new problems only, by key;</text>
+<text x="430" y="200" font-size="11" fill="#2d3748">CRITICAL at any hour</text>
+<polyline points="411,179 421,179" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="624" y="146" width="190" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="632" y="165" font-size="12.5" font-weight="700" fill="#1a202c">Record</text>
+<text x="632" y="184" font-size="11" fill="#2d3748">history, state, latest</text>
+<text x="632" y="200" font-size="11" fill="#2d3748">(times, counts, names)</text>
+<polyline points="613,179 623,179" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="826" y="146" width="190" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="834" y="165" font-size="12.5" font-weight="700" fill="#1a202c">Draw pages</text>
+<text x="834" y="184" font-size="11" fill="#2d3748">board and Control Room</text>
+<text x="834" y="200" font-size="11" fill="#2d3748">with the reasoning</text>
+<polyline points="815,179 825,179" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1028" y="146" width="190" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
+<text x="1036" y="165" font-size="12.5" font-weight="700" fill="#1a202c">Publish</text>
+<text x="1036" y="184" font-size="11" fill="#2d3748">copy the pages to</text>
+<text x="1036" y="200" font-size="11" fill="#2d3748">the team share</text>
+<polyline points="1017,179 1027,179" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="18" y="250" font-size="13" font-weight="700" fill="#1a202c">Laptop shadow routine (outside the VM, builds the evidence)</text>
+<rect x="18" y="258" width="232" height="66" rx="8" fill="#eef2f7" stroke="#64748b" stroke-width="1.5"/>
+<text x="26" y="277" font-size="12.5" font-weight="700" fill="#1a202c">Read share copies</text>
+<text x="26" y="296" font-size="11" fill="#2d3748">audit and load list</text>
+<text x="26" y="312" font-size="11" fill="#2d3748">published by the VM</text>
+<rect x="262" y="258" width="232" height="66" rx="8" fill="#eef2f7" stroke="#64748b" stroke-width="1.5"/>
+<text x="270" y="277" font-size="12.5" font-weight="700" fill="#1a202c">Replay and judge</text>
+<text x="270" y="296" font-size="11" fill="#2d3748">mornings from history,</text>
+<text x="270" y="312" font-size="11" fill="#2d3748">same rules as the VM</text>
+<polyline points="251,291 261,291" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="506" y="258" width="232" height="66" rx="8" fill="#eef2f7" stroke="#64748b" stroke-width="1.5"/>
+<text x="514" y="277" font-size="12.5" font-weight="700" fill="#1a202c">Person records truth</text>
+<text x="514" y="296" font-size="11" fill="#2d3748">what really happened:</text>
+<text x="514" y="312" font-size="11" fill="#2d3748">hit, false alarm, miss</text>
+<polyline points="495,291 505,291" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="750" y="258" width="232" height="66" rx="8" fill="#eef2f7" stroke="#64748b" stroke-width="1.5"/>
+<text x="758" y="277" font-size="12.5" font-weight="700" fill="#1a202c">Scorecard</text>
+<text x="758" y="296" font-size="11" fill="#2d3748">hits, false alarms, misses,</text>
+<text x="758" y="312" font-size="11" fill="#2d3748">lead time</text>
+<polyline points="739,291 749,291" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="994" y="258" width="232" height="66" rx="8" fill="#eef2f7" stroke="#64748b" stroke-width="1.5"/>
+<text x="1002" y="277" font-size="12.5" font-weight="700" fill="#1a202c">Decision pack</text>
+<text x="1002" y="296" font-size="11" fill="#2d3748">numbers behind each</text>
+<text x="1002" y="312" font-size="11" fill="#2d3748">level sign-off</text>
+<polyline points="983,291 993,291" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="18" y="362" font-size="13" font-weight="700" fill="#1a202c">Drill (sandbox, on demand, for demos and tests)</text>
+<rect x="18" y="370" width="290" height="66" rx="8" fill="#fff4e0" stroke="#b7791f" stroke-width="1.5"/>
+<text x="26" y="389" font-size="12.5" font-weight="700" fill="#1a202c">Pick a scenario</text>
+<text x="26" y="408" font-size="11" fill="#2d3748">7 practice problems, such as</text>
+<text x="26" y="424" font-size="11" fill="#2d3748">request limit or bad rows</text>
+<rect x="322" y="370" width="290" height="66" rx="8" fill="#fff4e0" stroke="#b7791f" stroke-width="1.5"/>
+<text x="330" y="389" font-size="12.5" font-weight="700" fill="#1a202c">Plant it</text>
+<text x="330" y="408" font-size="11" fill="#2d3748">in a separate folder, never</text>
+<text x="330" y="424" font-size="11" fill="#2d3748">in the real Pulse folder</text>
+<polyline points="309,403 321,403" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="626" y="370" width="290" height="66" rx="8" fill="#fff4e0" stroke="#b7791f" stroke-width="1.5"/>
+<text x="634" y="389" font-size="12.5" font-weight="700" fill="#1a202c">ERIC catches it</text>
+<text x="634" y="408" font-size="11" fill="#2d3748">red card, reasoning,</text>
+<text x="634" y="424" font-size="11" fill="#2d3748">[DRILL] mail text</text>
+<polyline points="613,403 625,403" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="930" y="370" width="290" height="66" rx="8" fill="#fff4e0" stroke="#b7791f" stroke-width="1.5"/>
+<text x="938" y="389" font-size="12.5" font-weight="700" fill="#1a202c">Nothing real touched</text>
+<text x="938" y="408" font-size="11" fill="#2d3748">mail in file mode,</text>
+<text x="938" y="424" font-size="11" fill="#2d3748">push off</text>
+<polyline points="917,403 929,403" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<circle cx="425" cy="26" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="425" y="30" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">13</text>
+<circle cx="375" cy="138" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="375" y="142" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">10</text>
+<circle cx="445" cy="250" r="10" fill="#c53030" stroke="#fff" stroke-width="1.5"/><text x="445" y="254" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">11</text></svg></div>
+
+<h2>6. The rules and thresholds</h2>
+<table class=""><tr><th>Rule</th><th>Value (file: watch/pulse.py DEFAULTS and watch/checker.py)</th></tr>
+<tr><td>Downloader log due / nothing new / unfinished</td><td>07:00 / 09:30 / 45 min</td></tr>
+<tr><td>Audit behind new downloads</td><td>30 min, window 05:30 to 19:30</td></tr>
+<tr><td>Morning gate warn / critical</td><td>09:30 / 12:00 weekdays; 11:00 / 14:00 weekends and holidays</td></tr>
+<tr><td>No ETL log line at all today</td><td>10:00 on weekdays</td></tr>
+<tr><td>Lock stale / long run</td><td>20 min without refresh / 5 hours</td></tr>
+<tr><td>Every row bad</td><td>bad rows at or above 1.0 times the source rows</td></tr>
+<tr><td>Poller silent</td><td>20 min between 09:00 and 20:00</td></tr>
+<tr><td>Log format blind</td><td>at least 50 lines and half unreadable</td></tr>
+<tr><td>Early warning (BEHIND)</td><td>30 min past the usual first load with none yet; needs 5+ similar days</td></tr>
+<tr><td>Mail</td><td>CRITICAL any hour; WARN only 06:00 to 20:00; once per alert key; send_on FAIL, ANOMALY, DEADMAN, PULSE</td></tr>
+<tr><td>Expected files (morning)</td><td>tables that arrived on 60% of the last 7 normal days (a normal day has 50+ tables)</td></tr>
+<tr><td>Empty file</td><td>INFO for 30 min, then FAIL if not redone; 31 tables are empty by design (INFO)</td></tr>
+<tr><td>Short file</td><td>under half the smallest recent copy of that table (WARN)</td></tr>
+</table>
+<h3>The Pulse: eight cards, plus two extra checks</h3>
+<table><tr><th>Card</th><th>Alerts on</th><th>Level</th></tr>
+<tr><td>SFTP downloads</td><td>No downloader run by 07:00; failed files; nothing new by 09:30; a run that never finished</td><td>CRITICAL or WARN</td></tr>
+<tr><td>File audit</td><td>Audit not written for 30+ minutes after new downloads</td><td>WARN</td></tr>
+<tr><td>Morning gate</td><td>Morning set not confirmed by 09:30 (WARN) or 12:00 (CRITICAL); weekends and holidays 11:00 and 14:00</td><td>WARN or CRITICAL</td></tr>
+<tr><td>Table loads</td><td>A table failed and was not reloaded; every row flagged bad; no ETL activity by 10:00</td><td>CRITICAL or WARN</td></tr>
+<tr><td>ETL lock</td><td>Lock not refreshed for 20 minutes (a run died and blocks others); a run holding the lock 5+ hours</td><td>CRITICAL or WARN</td></tr>
+<tr><td>Schema check</td><td>STG or PROD schema check not SUCCESS</td><td>CRITICAL</td></tr>
+<tr><td>Afternoon refresh</td><td>A refresh failed; cutoff passed; poller silent for 20+ minutes</td><td>CRITICAL or WARN</td></tr>
+<tr><td>ETL log format</td><td>Most of today's log lines are in a shape ERIC cannot read (ERIC says it is blind)</td><td>CRITICAL</td></tr>
+<tr><td>Early warning (BEHIND)</td><td>Past the stage's late time with the stage not done</td><td>WARN</td></tr>
+<tr><td>Column check (OFF)</td><td>Today's file header differs from the last normal day</td><td>WARN</td></tr></table>
+<p>Every alert carries: what ERIC saw, the rule that fired, why it usually happens, what to check, what a person does, earlier days it
+matches, and the tracker ids (for example ETL-051, ETL-054, ETL-055 for the column mismatch).</p>
+
+<h2>7. From telling to fixing: the levels</h2>
+<div class="fig"><svg viewBox="0 0 1240 384" role="img" aria-label="Autonomy levels L0 to L4 with the gate for each" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs><rect x="12" y="10" width="232" height="250" rx="10" fill="#f1f3f5" stroke="#868e96" stroke-width="1.8"/>
+<text x="22" y="34" font-size="14" font-weight="700" fill="#1a202c">L0 Watch</text>
+<rect x="196.4" y="19" width="39.6" height="16" rx="8" fill="#2f855a"/>
+<text x="216.2" y="31" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">DONE</text>
+<text x="22" y="62" font-size="11" font-weight="700" fill="#475569">ERIC can</text>
+<text x="22" y="80" font-size="11.5" fill="#2d3748">Read metadata, judge, write</text>
+<text x="22" y="96" font-size="11.5" fill="#2d3748">and propose. Acts on nothing.</text>
+<text x="22" y="160" font-size="11" font-weight="700" fill="#475569">To get here</text>
+<text x="22" y="178" font-size="11.5" fill="#2d3748">Done: shadow since 11/05.</text>
+<polyline points="245,135 255,135" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="256" y="10" width="232" height="250" rx="10" fill="#e6f4ea" stroke="#2f855a" stroke-width="1.8"/>
+<text x="266" y="34" font-size="14" font-weight="700" fill="#1a202c">L1 Inform</text>
+<rect x="440.4" y="19" width="39.6" height="16" rx="8" fill="#2f855a"/>
+<text x="460.2" y="31" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LIVE</text>
+<text x="266" y="62" font-size="11" font-weight="700" fill="#475569">ERIC can</text>
+<text x="266" y="80" font-size="11.5" fill="#2d3748">Sends its own brief and alerts to</text>
+<text x="266" y="96" font-size="11.5" fill="#2d3748">the data team; runs on its own</text>
+<text x="266" y="112" font-size="11.5" fill="#2d3748">on the VM. Changes nothing.</text>
+<text x="266" y="160" font-size="11" font-weight="700" fill="#475569">To get here</text>
+<text x="266" y="178" font-size="11.5" fill="#2d3748">Met: 10 weekdays, 0 missed;</text>
+<text x="266" y="194" font-size="11.5" fill="#2d3748">privacy review; VM dry-run week;</text>
+<text x="266" y="210" font-size="11.5" fill="#2d3748">signed by Vaibhavi 12/09.</text>
+<polyline points="489,135 499,135" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="500" y="10" width="232" height="250" rx="10" fill="#eef2f7" stroke="#64748b" stroke-width="1.8"/>
+<text x="510" y="34" font-size="14" font-weight="700" fill="#1a202c">L2 Low-risk act</text>
+<rect x="678.0" y="19" width="46.0" height="16" rx="8" fill="#64748b"/>
+<text x="701.0" y="31" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LATER</text>
+<text x="510" y="62" font-size="11" font-weight="700" fill="#475569">ERIC can</text>
+<text x="510" y="80" font-size="11.5" fill="#2d3748">Re-runs its own copies and checks;</text>
+<text x="510" y="96" font-size="11.5" fill="#2d3748">opens a tracker row for each</text>
+<text x="510" y="112" font-size="11.5" fill="#2d3748">CRITICAL. Cannot change data.</text>
+<text x="510" y="160" font-size="11" font-weight="700" fill="#475569">To get here</text>
+<text x="510" y="178" font-size="11.5" fill="#2d3748">4 weeks at L1 with no misses.</text>
+<text x="510" y="194" font-size="11.5" fill="#2d3748">Earliest request: 1/7/2027.</text>
+<text x="510" y="210" font-size="11.5" fill="#2d3748">Kill switch tested.</text>
+<polyline points="733,135 743,135" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="744" y="10" width="232" height="250" rx="10" fill="#eef2f7" stroke="#64748b" stroke-width="1.8"/>
+<text x="754" y="34" font-size="14" font-weight="700" fill="#1a202c">L3 Run the day</text>
+<rect x="922.0" y="19" width="46.0" height="16" rx="8" fill="#64748b"/>
+<text x="945.0" y="31" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LATER</text>
+<text x="754" y="62" font-size="11" font-weight="700" fill="#475569">ERIC can</text>
+<text x="754" y="80" font-size="11.5" fill="#2d3748">Clears a stale ETL lock after proof</text>
+<text x="754" y="96" font-size="11.5" fill="#2d3748">the holder is gone; restarts the</text>
+<text x="754" y="112" font-size="11.5" fill="#2d3748">file audit; starts and stops jobs.</text>
+<text x="754" y="160" font-size="11" font-weight="700" fill="#475569">To get here</text>
+<text x="754" y="178" font-size="11.5" fill="#2d3748">DEV rehearsal with a rollback;</text>
+<text x="754" y="194" font-size="11.5" fill="#2d3748">2 weeks of &#x27;would have done&#x27;</text>
+<text x="754" y="210" font-size="11.5" fill="#2d3748">matching people; sign-off.</text>
+<polyline points="977,135 987,135" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="988" y="10" width="232" height="250" rx="10" fill="#eef2f7" stroke="#64748b" stroke-width="1.8"/>
+<text x="998" y="34" font-size="14" font-weight="700" fill="#1a202c">L4 Fix and heal</text>
+<rect x="1166.0" y="19" width="46.0" height="16" rx="8" fill="#64748b"/>
+<text x="1189.0" y="31" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LATER</text>
+<text x="998" y="62" font-size="11" font-weight="700" fill="#475569">ERIC can</text>
+<text x="998" y="80" font-size="11.5" fill="#2d3748">Reloads one failed table, reruns a</text>
+<text x="998" y="96" font-size="11.5" fill="#2d3748">failed refresh, quarantines or skips</text>
+<text x="998" y="112" font-size="11.5" fill="#2d3748">a table, puts the active map back.</text>
+<text x="998" y="160" font-size="11" font-weight="700" fill="#475569">To get here</text>
+<text x="998" y="178" font-size="11.5" fill="#2d3748">Each action rehearsed in DEV;</text>
+<text x="998" y="194" font-size="11.5" fill="#2d3748">written approval per action type;</text>
+<text x="998" y="210" font-size="11.5" fill="#2d3748">IT and Data approval.</text>
+<rect x="12" y="276" width="1208" height="34" rx="8" fill="#fde8e8" stroke="#c53030" stroke-width="1.5"/>
+<text x="24" y="298" font-size="12" fill="#1a202c"><tspan font-weight="700">Kill switch:</tspan> one stop file or flag drops ERIC to watch-only; ERIC checks it before every action.</text>
+<rect x="12" y="320" width="1208" height="50" rx="8" fill="#fff" stroke="#475569" stroke-width="1.5"/>
+<text x="24" y="341" font-size="12" fill="#1a202c"><tspan font-weight="700">Never, at any level:</tspan> read or send patient values, change table definitions or transforms in PROD, delete data,</text>
+<text x="24" y="358" font-size="12" fill="#1a202c">change credentials, or act on text found inside files, logs or mail. Merges and releases stay human.</text></svg></div>
+<p class="sub">Level 2 earliest request: 1/7/2027. Levels 3 and 4 are drafts: each action type needs its own rehearsal, rollback and written approval.
+The playbook already lists the candidate actions: wait and re-poll, defer, quarantine, retry with fewer workers, mark a stale run, skip a table, escalate.</p>
+
+<h2>8. What the finished ERIC should look like</h2>
+<div class="fig"><svg viewBox="0 0 1240 590" role="img" aria-label="Wireframe of what the finished ERIC Control Room should look like" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs><rect x="8" y="8" width="1224" height="574" rx="12" fill="#fff" stroke="#94a3b8" stroke-width="2"/>
+<text x="24" y="40" font-size="20" font-weight="700" fill="#1a202c">ERIC Control Room</text>
+<text x="24" y="58" font-size="11" fill="#475569">Checked 08:32 MST · next check in 15 min · mail on · phone push off</text>
+<rect x="980" y="22" width="240" height="40" rx="10" fill="#2f855a"/>
+<text x="1100" y="48" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">Overall: OK</text>
+<rect x="24" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>
+<rect x="24" y="76" width="138" height="5" rx="2" fill="#2f855a"/>
+<text x="32" y="98" font-size="11.5" font-weight="700" fill="#1a202c">SFTP downloads</text>
+<text x="32" y="116" font-size="11" font-weight="700" fill="#2f855a">OK</text>
+<polyline points="163,101 173,101" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="174" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>
+<rect x="174" y="76" width="138" height="5" rx="2" fill="#2f855a"/>
+<text x="182" y="98" font-size="11.5" font-weight="700" fill="#1a202c">File audit</text>
+<text x="182" y="116" font-size="11" font-weight="700" fill="#2f855a">OK</text>
+<polyline points="313,101 323,101" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="324" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>
+<rect x="324" y="76" width="138" height="5" rx="2" fill="#2f855a"/>
+<text x="332" y="98" font-size="11.5" font-weight="700" fill="#1a202c">Morning gate</text>
+<text x="332" y="116" font-size="11" font-weight="700" fill="#2f855a">OK</text>
+<polyline points="463,101 473,101" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="474" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>
+<rect x="474" y="76" width="138" height="5" rx="2" fill="#2f855a"/>
+<text x="482" y="98" font-size="11.5" font-weight="700" fill="#1a202c">Table loads</text>
+<text x="482" y="116" font-size="11" font-weight="700" fill="#2f855a">OK</text>
+<polyline points="613,101 623,101" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="624" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>
+<rect x="624" y="76" width="138" height="5" rx="2" fill="#2f855a"/>
+<text x="632" y="98" font-size="11.5" font-weight="700" fill="#1a202c">ETL lock</text>
+<text x="632" y="116" font-size="11" font-weight="700" fill="#2f855a">OK</text>
+<polyline points="763,101 773,101" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="774" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>
+<rect x="774" y="76" width="138" height="5" rx="2" fill="#2f855a"/>
+<text x="782" y="98" font-size="11.5" font-weight="700" fill="#1a202c">Schema check</text>
+<text x="782" y="116" font-size="11" font-weight="700" fill="#2f855a">OK</text>
+<polyline points="913,101 923,101" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="924" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>
+<rect x="924" y="76" width="138" height="5" rx="2" fill="#2f855a"/>
+<text x="932" y="98" font-size="11.5" font-weight="700" fill="#1a202c">Afternoon refresh</text>
+<text x="932" y="116" font-size="11" font-weight="700" fill="#2f855a">OK</text>
+<polyline points="1063,101 1073,101" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="1074" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>
+<rect x="1074" y="76" width="138" height="5" rx="2" fill="#2f855a"/>
+<text x="1082" y="98" font-size="11.5" font-weight="700" fill="#1a202c">ETL log format</text>
+<text x="1082" y="116" font-size="11" font-weight="700" fill="#2f855a">OK</text>
+<rect x="24" y="138" width="388" height="38" rx="6" fill="#eef2f7" stroke="#64748b" stroke-dasharray="5 3"/>
+<text x="34" y="162" font-size="12" font-weight="700" fill="#1a202c">Storage headroom card</text>
+<rect x="345.2" y="149" width="58.800000000000004" height="16" rx="8" fill="#64748b"/>
+<text x="374.6" y="161" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">PLANNED</text>
+<rect x="424" y="138" width="388" height="38" rx="6" fill="#eef2f7" stroke="#64748b" stroke-dasharray="5 3"/>
+<text x="434" y="162" font-size="12" font-weight="700" fill="#1a202c">The new pipeline&#x27;s log (after the DEV fix)</text>
+<rect x="745.2" y="149" width="58.800000000000004" height="16" rx="8" fill="#64748b"/>
+<text x="774.6" y="161" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">PLANNED</text>
+<rect x="824" y="138" width="388" height="38" rx="6" fill="#eef2f7" stroke="#64748b" stroke-dasharray="5 3"/>
+<text x="834" y="162" font-size="12" font-weight="700" fill="#1a202c">Other data feeds</text>
+<rect x="1158.0" y="149" width="46.0" height="16" rx="8" fill="#64748b"/>
+<text x="1181.0" y="161" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LATER</text>
+<text x="24" y="200" font-size="13" font-weight="700" fill="#1a202c">Today, one mark per check</text>
+<rect x="24" y="208" width="1196" height="62" rx="6" fill="#f8fafc" stroke="#e2e8f0"/>
+<circle cx="44.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="55.2" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="66.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="77.6" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="88.8" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="100.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="111.19999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="122.39999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="133.6" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="144.8" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="156.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="167.2" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="178.39999999999998" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="189.6" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="200.79999999999998" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="212.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="223.2" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="234.39999999999998" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="245.6" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="256.79999999999995" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="268.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="279.2" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="290.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="301.59999999999997" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="312.79999999999995" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="324.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="335.2" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="346.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="357.59999999999997" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="368.79999999999995" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="380.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="391.2" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="402.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="413.59999999999997" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="424.79999999999995" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="436.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="447.2" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="458.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="469.59999999999997" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="480.79999999999995" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="492.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="503.2" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="514.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="525.5999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="536.8" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="548.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="559.1999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="570.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="581.5999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="592.8" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="604.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="615.1999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="626.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="637.5999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="648.8" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="660.0" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="671.1999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="682.4" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="693.5999999999999" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="704.8" cy="222" r="3.4" fill="#2f855a"/>
+<circle cx="44.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="55.2" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="66.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="77.6" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="88.8" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="100.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="111.19999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="122.39999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="133.6" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="144.8" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="156.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="167.2" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="178.39999999999998" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="189.6" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="200.79999999999998" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="212.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="223.2" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="234.39999999999998" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="245.6" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="256.79999999999995" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="268.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="279.2" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="290.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="301.59999999999997" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="312.79999999999995" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="324.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="335.2" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="346.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="357.59999999999997" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="368.79999999999995" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="380.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="391.2" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="402.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="413.59999999999997" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="424.79999999999995" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="436.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="447.2" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="458.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="469.59999999999997" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="480.79999999999995" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="492.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="503.2" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="514.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="525.5999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="536.8" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="548.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="559.1999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="570.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="581.5999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="592.8" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="604.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="615.1999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="626.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="637.5999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="648.8" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="660.0" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="671.1999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="682.4" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="693.5999999999999" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="704.8" cy="240" r="3.4" fill="#2f855a"/>
+<circle cx="44.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="55.2" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="66.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="77.6" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="88.8" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="100.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="111.19999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="122.39999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="133.6" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="144.8" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="156.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="167.2" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="178.39999999999998" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="189.6" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="200.79999999999998" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="212.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="223.2" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="234.39999999999998" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="245.6" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="256.79999999999995" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="268.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="279.2" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="290.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="301.59999999999997" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="312.79999999999995" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="324.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="335.2" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="346.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="357.59999999999997" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="368.79999999999995" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="380.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="391.2" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="402.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="413.59999999999997" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="424.79999999999995" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="436.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="447.2" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="458.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="469.59999999999997" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="480.79999999999995" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="492.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="503.2" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="514.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="525.5999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="536.8" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="548.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="559.1999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="570.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="581.5999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="592.8" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="604.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="615.1999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="626.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="637.5999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="648.8" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="660.0" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="671.1999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="682.4" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="693.5999999999999" cy="258" r="3.4" fill="#2f855a"/>
+<circle cx="704.8" cy="258" r="3.4" fill="#2f855a"/>
+<line x1="720" y1="210" x2="720" y2="268" stroke="#1a202c" stroke-width="2"/>
+<text x="726" y="266" font-size="10" fill="#475569">now</text>
+<rect x="24" y="288" width="392" height="126" rx="8" fill="#fff" stroke="#d97706" stroke-width="1.6"/>
+<text x="34" y="308" font-size="13" font-weight="700" fill="#1a202c">Reasoning on open items</text>
+<rect x="368.4" y="295" width="39.6" height="16" rx="8" fill="#2f855a"/>
+<text x="388.2" y="307" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LIVE</text>
+<text x="34" y="332" font-size="11.5" fill="#2d3748">Saw: the numbers.   Rule: the threshold.</text>
+<text x="34" y="349" font-size="11.5" fill="#2d3748">Why: likely causes.   Check: what to look at.</text>
+<text x="34" y="366" font-size="11.5" fill="#2d3748">Fix: what a person does.</text>
+<text x="34" y="383" font-size="11.5" fill="#2d3748">Seen before: dates.   Tracker: ETL ids.</text>
+<rect x="428" y="288" width="392" height="126" rx="8" fill="#eef2f7" stroke="#64748b" stroke-width="1.6" stroke-dasharray="5 3"/>
+<text x="438" y="308" font-size="13" font-weight="700" fill="#1a202c">Waiting for your approval</text>
+<rect x="753.2" y="295" width="58.800000000000004" height="16" rx="8" fill="#64748b"/>
+<text x="782.6" y="307" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">PLANNED</text>
+<text x="438" y="332" font-size="11.5" fill="#2d3748">Proposal 14: rerun one failed table.</text>
+<text x="438" y="349" font-size="11.5" fill="#2d3748">Reason, rollback, what it will touch.</text>
+<text x="438" y="366" font-size="11.5" fill="#2d3748">Reply &#x27;yes 14&#x27; to approve; logged with</text>
+<text x="438" y="383" font-size="11.5" fill="#2d3748">who and when. Nothing runs without a yes.</text>
+<rect x="832" y="288" width="388" height="126" rx="8" fill="#eef2f7" stroke="#64748b" stroke-width="1.6" stroke-dasharray="5 3"/>
+<text x="842" y="308" font-size="13" font-weight="700" fill="#1a202c">Ask ERIC</text>
+<rect x="1153.2" y="295" width="58.800000000000004" height="16" rx="8" fill="#64748b"/>
+<text x="1182.6" y="307" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">PLANNED</text>
+<text x="842" y="332" font-size="11.5" fill="#2d3748">Fixed questions, answered from the logs</text>
+<text x="842" y="349" font-size="11.5" fill="#2d3748">with the facts shown, read-only:</text>
+<text x="842" y="366" font-size="11.5" fill="#2d3748">&#x27;Did the 30 load today?&#x27;  &#x27;Why is X late?&#x27;</text>
+<text x="842" y="383" font-size="11.5" fill="#2d3748">&#x27;How many days of space are left?&#x27;</text>
+<text x="24" y="440" font-size="13" font-weight="700" fill="#1a202c">Last 14 days (worst state per day) and track record</text>
+<rect x="24" y="450" width="18" height="16" rx="3" fill="#b7791f"/>
+<rect x="46" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="68" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="90" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="112" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="134" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="156" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="178" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="200" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="222" y="450" width="18" height="16" rx="3" fill="#b7791f"/>
+<rect x="244" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="266" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="288" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="310" y="450" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="24" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="46" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="68" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="90" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="112" y="470" width="18" height="16" rx="3" fill="#b7791f"/>
+<rect x="134" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="156" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="178" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="200" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="222" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="244" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="266" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="288" y="470" width="18" height="16" rx="3" fill="#2f855a"/>
+<rect x="310" y="470" width="18" height="16" rx="3" fill="#b7791f"/>
+<rect x="350" y="446" width="136" height="44" rx="6" fill="#fff" stroke="#cbd5e1"/>
+<text x="358" y="472" font-size="11" font-weight="700" fill="#1a202c">Checks run</text>
+<rect x="495" y="446" width="136" height="44" rx="6" fill="#fff" stroke="#cbd5e1"/>
+<text x="503" y="472" font-size="11" font-weight="700" fill="#1a202c">Alerts raised</text>
+<rect x="640" y="446" width="136" height="44" rx="6" fill="#fff" stroke="#cbd5e1"/>
+<text x="648" y="472" font-size="11" font-weight="700" fill="#1a202c">Mail sent</text>
+<rect x="785" y="446" width="136" height="44" rx="6" fill="#fff" stroke="#cbd5e1"/>
+<text x="793" y="472" font-size="11" font-weight="700" fill="#1a202c">Days scored</text>
+<rect x="930" y="446" width="136" height="44" rx="6" fill="#fff" stroke="#cbd5e1"/>
+<text x="938" y="472" font-size="11" font-weight="700" fill="#1a202c">Hits and misses</text>
+<rect x="1075" y="446" width="136" height="44" rx="6" fill="#eef2f7" stroke="#64748b" stroke-dasharray="5 3"/>
+<text x="1083" y="472" font-size="11" font-weight="700" fill="#1a202c">Weekly scorecard (Fri)</text>
+<rect x="24" y="508" width="1196" height="58" rx="8" fill="#e6f4ea" stroke="#2f855a"/>
+<text x="36" y="530" font-size="12" fill="#1a202c"><tspan font-weight="700">The goal in one line:</tspan> a normal morning needs no person. ERIC says "all good" in one short message and speaks up only when a person must act,</text>
+<text x="36" y="548" font-size="12" fill="#1a202c">with the reason, the check, the fix and the earlier days it matches. Dashed boxes are planned; solid boxes are live today.</text></svg></div>
+<ul><li><b>One message instead of many:</b> a brief that says what loaded, what is late, what ERIC did, what a person must do. Silence when all is well, except one short "all good".</li>
+<li><b>Approve in one click:</b> reply "yes 14" to approve proposal 14, logged with who and when (Level 2 and up).</li>
+<li><b>One page:</b> the Control Room, with storage headroom and the new pipeline's log added.</li>
+<li><b>Ask ERIC:</b> fixed questions answered from the logs with the facts shown, no model.</li>
+<li><b>Weekly scorecard:</b> hits, false alarms, misses and lead time, mailed on Fridays.</li>
+<li><b>Other feeds:</b> the same watch, judge, tell pattern once the EPIC feed is proven.</li></ul>
+
+<h2>9. Safety design</h2>
+<div class="two"><div class="card"><h3>Read-only and metadata only</h3><ul>
+<li>No database login; reads copies only; writes only under its own folder.</li>
+<li>Readers keep an allow-list of fields; message text is dropped on the VM.</li>
+<li>Cause words come from a closed list chosen by pattern, never the text itself.</li>
+<li>Model calls (optional) carry metadata only, logged by payload allow-list.</li></ul></div>
+<div class="card"><h3>It cannot be steered or silently break</h3><ul>
+<li>Actions come only from the playbook; text in files or logs is data.</li>
+<li>Red-team and injection tests must stay green; CI runs lint, types, tests (Python 3.8 and 3.12) and a secret scan.</li>
+<li>Dead-man check; the old gate and audit mails keep working without ERIC.</li>
+<li>Every new outbound channel and file read ships switched off.</li></ul></div></div>
+
+<h2 id="improve">10. Where ERIC can be improved</h2>
+<p>Each row is tied to a red number on the diagrams. The evidence column cites what the repo or this week's runs show. Effort and value are
+my estimates, to be challenged.</p>
+<table class="imp"><tr><th>#</th><th>Part</th><th>What we see today (evidence)</th><th>Improvement</th><th>Value / effort</th><th>Needs</th></tr>
+<tr><td>1</td><td>Sense</td><td>Every row flagged bad in MDN__F_SCHED_APPT, MDN__IP_FLWSHT_MEAS, MDN__ORDER_PROC on 12/08, 12/10 and 12/11 (ETL-051/054/055). ERIC sees it only after the load because the column check is off. The gate keeps no times, so there is no full morning-set ETA. The new pipeline&#x27;s log is not read.</td><td>Switch on the header check; gate writes its loaded time; Pulse reader for the new pipeline&#x27;s log after the DEV fix.</td><td>High / small to medium</td><td>Amaan (on or off); ETL owner (gate); DEV fix</td></tr>
+<tr><td>2</td><td>Sense</td><td>No one is escalated to when Epic sends nothing after 09:00; a file pulled by hand does not count as arrived (improvement plan items 4 and 7: design only).</td><td>Epic-silence escalation with a named contact; small registry of manual pulls (day, count, table names).</td><td>Medium / small</td><td>Names and a decision from Amaan and Vaibhavi</td></tr>
+<tr><td>3</td><td>Judge</td><td>Expected files come from history, not a map; under 3 weeks of history so no same-weekday band; 4 false alarms in 28 scored days; six PRE_AR tables with short weekend files left as is; the 31 empty tables are reviewed by 1/15/2027.</td><td>A pipeline map (owner, arrival window, size range, dependent reports); same-weekday bands; validate BEHIND on real history.</td><td>High / medium</td><td>The ETL&#x27;s morning list from the VM; about 5 days of VM history</td></tr>
+<tr><td>4</td><td>Judge</td><td>ERIC names earlier days (&#x27;seen before&#x27;) but does not say how long a problem has stayed open or raise its level. The bad-rows item has shown Look since 12/08.</td><td>Age counter on open items; escalate after N days; a weekly digest of old items.</td><td>Medium-high / small</td><td>Threshold choice (N days)</td></tr>
+<tr><td>5</td><td>Judge</td><td>12/11: a stale-lock alert from 07:39 cleared by 08:47. ERIC cannot say what ran or why the lock stopped refreshing, only that it did.</td><td>Add the last ETL phase, run id and nearby loads (names and times only) to each alert.</td><td>Medium / medium</td><td>Check the ETL log has the needed phases</td></tr>
+<tr><td>6</td><td>Explain and tell</td><td>Outcomes are typed by a person (about 2 minutes a day). Incidents go into the tracker by hand; alerts and tracker rows are not linked; nobody acknowledges an alert.</td><td>Draft a tracker row (id, times, tables) for each CRITICAL; draft the next-day outcome from the load list; acknowledge by reply.</td><td>High / medium</td><td>Tracker format; Level 2 decision</td></tr>
+<tr><td>7</td><td>Tell</td><td>Mail only; phone push off by decision; Microsoft ends SMTP basic authentication at the end of December 2026; recipients are two people; nothing escalates if nobody reads.</td><td>Move mail to OAuth with the storage monitor; add a Teams post; escalate to the backup if not acknowledged in N minutes.</td><td>High (date-driven) / medium</td><td>IT for OAuth; recipient decisions</td></tr>
+<tr><td>8</td><td>Tell</td><td>The Control Room is read-only. No questions, no storage headroom, no weekly scorecard mail.</td><td>Ask ERIC (fixed questions, facts shown); storage headroom card; Friday scorecard mail.</td><td>Medium / medium</td><td>Mail recipients decision</td></tr>
+<tr><td>9</td><td>Act</td><td>Level 1 only. The playbook has 7 actions and none is carried out.</td><td>First Level 2 actions rehearsed in DEV with a rollback: re-copy the audit, open a tracker row. Then Level 3 (stale-lock clear with proof). Kill switch built and tested first.</td><td>High, long term / large</td><td>4 weeks at L1 with no misses; earliest 1/7/2027; DEV fix</td></tr>
+<tr><td>10</td><td>Self-check</td><td>The dead-man check runs on the same VM as the Pulse. If the VM or its task scheduler stops, nothing alerts. (On 12/10 the mail-test line showed no success for 9 to 10 days.)</td><td>An independent heartbeat from another machine: alert if the board on the share is older than 30 minutes.</td><td>High / small</td><td>A second place to run it (laptop or share job)</td></tr>
+<tr><td>11</td><td>Evidence</td><td>Scorecard inputs live on the laptop, so the decision-pack numbers could not be re-run on 12/09; outcomes need a person.</td><td>Keep history and scorecard on the VM or share; draft outcomes from the load list.</td><td>Medium / medium</td><td>Where the data may live</td></tr>
+<tr><td>12</td><td>Knowledge</td><td>Regimes, waivers and the calendar are hand-edited; a schedule change is not done until the regime file is updated (11/09, 11/11 and morning-set-only mode caused false alarms).</td><td>Read the ETL&#x27;s own morning and night lists as data; alert when ERIC&#x27;s regime disagrees with them.</td><td>Medium-high / medium</td><td>ETL lists readable by ERIC</td></tr>
+<tr><td>13</td><td>Deploy</td><td>Install is manual. On 12/10 it failed once because PowerShell was inside C:\ERIC; the VM session did not see the share drive.</td><td>Installer pre-flight (refuses inside C:\ERIC, checks the share and hash), post-install smoke test (a drill and the dead-man check), one-command rollback, prune old backups.</td><td>Medium / small</td><td>None</td></tr>
+<tr><td>14</td><td>Scale</td><td>Built for the EPIC feed; paths, windows and names are code defaults.</td><td>Describe a feed as data (sources, windows, owners) so a second feed is configuration.</td><td>Low now / large</td><td>A second feed to onboard</td></tr>
+</table>
+<p class="note">Suggested order (a proposal, not a decision): this week and next, the small high-value items 10, 4, 13 and the column-check decision (1). Before the end of December, 7 (mail OAuth). Then 3, 6 and 12 while Level 1 builds its four weeks of record, and 9 once the gates are met.</p>
+
+<h2>11. Milestones and what is still open</h2>
+<table><tr><th>When</th><th>What</th></tr>
+<tr><td>11/05</td><td>Shadow watching starts on the laptop</td></tr>
+<tr><td>11/16 to 11/19</td><td>Go-live criteria approved; privacy review signed</td></tr>
+<tr><td>12/04</td><td>ETL Pulse built: all ETL processes every 15 minutes</td></tr>
+<tr><td>12/09 to 12/10</td><td>Level 1 approved by Vaibhavi; package installed on the VM; mail to the Eric list confirmed</td></tr>
+<tr><td>12/16</td><td>Demo: live Control Room, a drill, early warning, track record</td></tr>
+<tr><td>After 12/18</td><td>Delete the two old VM backup folders</td></tr>
+<tr><td>1/7/2027</td><td>Earliest request for Level 2</td></tr>
+<tr><td>1/15/2027</td><td>Review of the 31 tables that arrive empty by design</td></tr></table>
+</main></body></html>
