@@ -31,6 +31,7 @@ from watch import pulse as rules  # noqa: E402
 from watch import forecast  # noqa: E402
 from watch import actions as actions_mod  # noqa: E402
 from watch import killswitch  # noqa: E402
+from watch import l3 as l3_mod  # noqa: E402
 from watch import push as push_mod  # noqa: E402
 from watch import storage as storage_mod  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
@@ -255,6 +256,7 @@ FEED_FILES = {
     "latest.json": ("pulse", "latest.json"),
     "history.jsonl": ("pulse", "history.jsonl"),
     "would_have_done.jsonl": ("pulse", "would_have_done.jsonl"),
+    "l3_dry_run.jsonl": ("pulse", "l3_dry_run.jsonl"),
     "control_room.html": ("pulse", "control_room.html"),
     "outcomes.jsonl": ("shadow", "outcomes.jsonl"),
 }
@@ -417,6 +419,10 @@ def run(
         storage_reading = storage_mod.read_latest(Path(storage_dir)) if storage_dir else None
     except Exception as exc:
         print(f"storage not read: {type(exc).__name__}")
+    try:  # Level 3 dry run: what ERIC would do to run the day, written beside what the ETL's own tools did. Nothing is carried out.
+        l3_mod.record(out, l3_mod.plan(snap, now, storage_reading), now)
+    except Exception as exc:
+        print(f"L3 dry run not recorded: {type(exc).__name__}")
     try:  # the Control Room is extra: if it cannot be built, the board, mail and push still run
         from tools import control_room
 
