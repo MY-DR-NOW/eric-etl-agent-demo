@@ -293,6 +293,9 @@ def run(
             now,
             notes,
             audit_ready=set(str(t) for t in snap["audit_ready"]) if isinstance(snap.get("audit_ready"), list) else None,
+            attempts={str(k): int(v) for k, v in snap["registry_attempts"].items()}
+            if isinstance(snap.get("registry_attempts"), dict)
+            else None,
             reloaded_today=actions_mod.reloaded_today_from_log(out, str(snap["now"])[:10]),
         )
         actions_mod.record(out, proposals, now)

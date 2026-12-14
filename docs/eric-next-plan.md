@@ -27,7 +27,7 @@ Status: DRAFT, verified against the repo 12/14. Section 7 records the decisions 
 2. **Mail has a hard date.** Basic-auth SMTP ends at the end of December 2026. Mail must move before then (IT).
 3. **No independent heartbeat.** The dead-man check runs on the same VM. If the VM stops, nothing alerts.
 4. **No kill switch yet.** Every act feature needs one first.
-5. **Installs are manual and fragile.** On 12/10 an install failed because PowerShell ran inside `C:\ERIC`. More installs are coming.
+5. **Installs are manual and fragile.** On 12/10 an install failed because PowerShell ran inside `C:\ERIC`. Fixed in PR 88 (pre-flight, smoke test, rollback, prune).
 6. **No chat, no team website, no read access to control tables.** All new, and all of them change the data flow the Level 1 privacy review covered (it recorded "no database login").
 
 ## 3. Hard lines
@@ -79,12 +79,16 @@ No row-level views. No PHI tables. Read-only login; ERIC never holds a write log
 
 **Write actions.** Each action states the reason, the change, the rollback, the approver and the log entry.
 - **Tracker row.** The tracker is an xlsx on the share that people keep open, and IDs are assigned by hand. The standard library cannot write xlsx. Options in section 7: a drafted-row queue that a person accepts (recommended first), or a reviewed library, which breaks the standard-library rule.
-- **Reload a failed table.** Pre-conditions, all required; otherwise ERIC proposes and waits:
+- **Reload a failed table.** Found in the ETL's code (read-only, 12/14): the ETL keeps a status and an attempt count per file in its
+  file registry, retries a failed file on its next run, and permanently skips it after 3 attempts. A manual retry is a status reset
+  to PENDING in that registry (a PROD write). So ERIC's "reload" is a request for that reset, never a second load running beside the
+  ETL. Pre-conditions, all required; otherwise ERIC proposes and waits:
   - cause is REQUEST_LIMIT (fixed word);
   - the file audit shows the file complete (stable, ready);
-  - no other load is running (lock free, poller idle);
+  - no other load is running (lock free, no ETL log line in 10 minutes);
   - at most one reload per table per day;
-  - the ETL's own retry has not already rerun it.
+  - the ETL's own retry has not already rerun it;
+  - a retry is left (attempt count below 3). This needs the read-only login; until then it is "unknown" and ERIC is never certain.
   Post-check: the row count is inside the table's usual band; if not, stop and alert. Demo shows "would reload" with these checks run for real.
 - **Log write.** ERIC's own decision log by default. The ETL's run log needs the ETL owner's approval.
 
@@ -110,7 +114,7 @@ Verified 12/14 against the repo: the kill switch does not exist yet; `watch/appr
 | 3 | Login objects | The allow-list in section 6 | IT and DBA create the login; privacy amendment (5a) |
 | 4 | Tracker writes | Drafted-row queue that a person accepts | None |
 | 5 | "Write to logs" | ERIC's own decision log | ETL owner, only if the ETL run log is wanted later |
-| 6 | Reload rule | The pre-conditions and post-check in section 6 | Read of the ETL's own retry logic (P-0) may change them |
+| 6 | Reload rule | The six pre-conditions and post-check in section 6 (the retry-budget check was added after reading the ETL's retry logic) | The registry attempt count needs the read-only login |
 | 7 | PROD write approvers | Amaan and Vaibhavi, two people for any PROD write | Vaibhavi to confirm |
 | 8 | MAI approval | Amaan owns getting it; saved in `docs/`; metadata-only until then | Privacy and IT |
 

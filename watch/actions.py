@@ -7,7 +7,9 @@ Two actions, both proposals only:
       2. the file audit shows the file complete (stable, ready);
       3. no other load is running (lock free and no ETL log line in the last 10 minutes);
       4. at most one reload per table per day;
-      5. the table has not already been reloaded since the failure (the ETL's own retry may have done it).
+      5. the table has not already been reloaded since the failure (the ETL's own retry may have done it);
+      6. a retry is left: the ETL keeps an attempt count per file and stops retrying (permanently skips the file) after
+         MAX_RETRIES (3). Without the read-only login ERIC cannot see the count, so this check is "unknown" and ERIC is never certain.
     A check that cannot be made from the data at hand is "unknown", and unknown is not certain. After a real reload the row count
     must be inside the table's usual band; otherwise stop and alert (written in the proposal, not run here).
 
@@ -34,6 +36,7 @@ PASS, FAIL, UNKNOWN = "pass", "fail", "unknown"
 QUIET_MINUTES = 10
 LOG_NAME, QUEUE_NAME = "would_have_done.jsonl", "tracker_queue.csv"
 QUEUE_COLUMNS = ["date", "time", "key", "process", "level", "tables", "cause", "tracker_hint", "title", "status"]
+MAX_RETRIES = 3  # the ETL's own limit per file (MAX_RETRIES in its config); a file at the limit is skipped for good
 POST_CHECK = "After a real reload the row count must be inside the table's usual band; otherwise stop and alert."
 
 
@@ -75,6 +78,7 @@ def _reload_checks(
     now: datetime,
     audit_ready: Optional[Set[str]],
     reloaded_today: Set[str],
+    attempts: Optional[Mapping[str, int]] = None,
 ) -> List[Check]:
     etl = snap.get("etl") or {}
     lock = snap.get("lock") or {}
@@ -109,6 +113,11 @@ def _reload_checks(
         r.get("table") == table and failed_ts and str(r.get("ts") or "") > failed_ts for r in etl.get("loaded") or []
     )
     checks.append(Check("not already reloaded since the failure", FAIL if reloaded else PASS))
+    if attempts is None or table not in attempts:
+        checks.append(Check("a retry is left", UNKNOWN, "the ETL's attempt count needs the read-only login"))
+    else:
+        used = int(attempts[table])
+        checks.append(Check("a retry is left", PASS if used < MAX_RETRIES else FAIL, f"{used} of {MAX_RETRIES} used"))
     return checks
 
 
@@ -119,6 +128,7 @@ def plan(
     notes: Optional[Mapping[str, Mapping[str, Any]]] = None,
     audit_ready: Optional[Set[str]] = None,
     reloaded_today: Optional[Set[str]] = None,
+    attempts: Optional[Mapping[str, int]] = None,
 ) -> List[Proposal]:
     """Pure: the proposals for these alerts. Never runs anything."""
     out: List[Proposal] = []
@@ -127,7 +137,7 @@ def plan(
         prefix = a.key.split(":")[0]
         table = table_of_key(a.key)
         if prefix == "LOAD_FAILED" and table:
-            checks = _reload_checks(snap, a, table, now, audit_ready, done)
+            checks = _reload_checks(snap, a, table, now, audit_ready, done, attempts)
             certain = all(c.status == PASS for c in checks)
             blockers = [c.name for c in checks if c.status != PASS]
             out.append(
