@@ -41,6 +41,11 @@ SCENARIOS: Dict[str, Any] = {
         "A table failed on the database request limit and was not reloaded.",
         "LOAD_FAILED",
     ),
+    "reload_certain": (
+        "request_limit_certain",
+        "A failed table with the REQUEST_LIMIT cause, file complete, ETL quiet: ERIC is certain and shows 'would reload'.",
+        "LOAD_FAILED",
+    ),
     "bad_rows": ("bad_rows", "Three tables flagged every row bad (columns no longer match).", "BAD_ROWS"),
     "lock_stale": ("stale_lock", "The ETL lock has not been refreshed; every other run is blocked.", "LOCK_STALE"),
     "sftp_nothing_new": ("sftp_nothing_new", "The downloader found nothing new by the cutoff.", "SFTP_NOTHING_NEW"),
