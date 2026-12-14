@@ -3,10 +3,12 @@
 Rules that do not change:
   * Anything that could act (every function in `watch/actions.py`) must call `guard()` first. If the switch is on, `guard()`
     raises `KillSwitchOn` and nothing is done. Watching, judging, mail and pages keep running: the switch stops acting, not seeing.
-  * The switch is on when the stop file exists OR the setting `ERIC_KILL` is `1`. The stop file is `ERIC_STOP` in the
-    ERIC folder, or the path in `ERIC_STOP_FILE`. A person creates or removes it (`tools/kill.py`).
+  * The switch is on when the setting `ERIC_KILL` is `1`, or the stop file `ERIC_STOP` exists in ANY of these places: the path in
+    `ERIC_STOP_FILE`; the folder of the mail settings file (`ERIC_MAIL_SETTINGS`, outside the install, so a reinstall or a rollback
+    does not remove it); the ERIC folder itself. `on` writes to the first place that is set; `off` removes it everywhere.
   * The file holds only a time and a short plain reason. Its content is never read as an instruction.
-  * An unreadable path counts as ON (fail safe): if ERIC cannot tell, it does not act.
+  * Fail safe: if the file's state cannot be told (permission denied, a bad path), the switch counts as ON. Only "does not exist"
+    counts as off.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import os
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import List, Mapping, Optional
 
 STOP_NAME = "ERIC_STOP"
 _REASON_OK = re.compile(r"^[A-Za-z0-9_ ,.;:()'/%\-]{1,120}$")
@@ -29,18 +31,39 @@ def _env(env: Optional[Mapping[str, str]]) -> Mapping[str, str]:
     return os.environ if env is None else env
 
 
+def candidates(root: Path, env: Optional[Mapping[str, str]] = None) -> List[Path]:
+    """Every place a stop file counts, the first one is where `on` writes."""
+    e = _env(env)
+    found: List[Path] = []
+    custom = e.get("ERIC_STOP_FILE", "").strip()
+    if custom:
+        found.append(Path(custom))
+    cfg = e.get("ERIC_MAIL_SETTINGS", "").strip()
+    if cfg:
+        found.append(Path(cfg).parent / STOP_NAME)
+    found.append(root / STOP_NAME)
+    return found
+
+
 def stop_path(root: Path, env: Optional[Mapping[str, str]] = None) -> Path:
-    custom = _env(env).get("ERIC_STOP_FILE", "").strip()
-    return Path(custom) if custom else root / STOP_NAME
+    return candidates(root, env)[0]
+
+
+def _present(path: Path) -> bool:
+    """True if the file exists OR its state cannot be told. Only a clean 'not found' is False."""
+    try:
+        os.stat(str(path))
+        return True
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except (OSError, ValueError):
+        return True
 
 
 def is_stopped(root: Path, env: Optional[Mapping[str, str]] = None) -> bool:
     if _env(env).get("ERIC_KILL", "").strip() == "1":
         return True
-    try:
-        return stop_path(root, env).exists()
-    except OSError:  # cannot tell: do not act
-        return True
+    return any(_present(p) for p in candidates(root, env))
 
 
 def guard(root: Path, env: Optional[Mapping[str, str]] = None) -> None:
@@ -51,21 +74,28 @@ def guard(root: Path, env: Optional[Mapping[str, str]] = None) -> None:
 def set_stopped(
     root: Path, on: bool, reason: str = "", now: Optional[datetime] = None, env: Optional[Mapping[str, str]] = None
 ) -> str:
-    """Turn the stop file on or off. Writes only that one file. Returns a short status line."""
-    path = stop_path(root, env)
+    """Turn the stop file on or off. Writes or removes only stop files. Returns a short status line."""
     if not on:
-        try:
-            path.unlink()
-        except FileNotFoundError:
-            pass
+        for path in candidates(root, env):
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
         return status_line(root, env)
     text = reason.strip() or "stopped by a person"
     if not _REASON_OK.match(text):
         raise ValueError("reason must be plain words, up to 120 characters")
+    path = stop_path(root, env)
     stamp = (now or datetime.now()).isoformat(timespec="seconds")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"{stamp} {text}\n", encoding="utf-8")
     return status_line(root, env)
+
+
+def survives_reinstall(root: Path, env: Optional[Mapping[str, str]] = None) -> bool:
+    """True when `on` writes outside the ERIC folder, so a reinstall or rollback keeps it."""
+    first = stop_path(root, env).resolve()
+    return root.resolve() not in first.parents
 
 
 def status_line(root: Path, env: Optional[Mapping[str, str]] = None) -> str:

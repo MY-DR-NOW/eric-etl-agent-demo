@@ -15,8 +15,8 @@ Nothing in this amendment is switched on until it is signed. Everything below sh
 | E | An **independent heartbeat** on another computer | Only the age of the published Control Room file | Reads no ETL file and no page content; mails once per stale spell | Built; not scheduled anywhere |
 
 ## Reload, stated plainly
-The ETL keeps a status and an attempt count per file and retries a failed file on its next run, then skips it for good after 3
-attempts. A manual retry is a status reset to PENDING in its registry. If ERIC is ever allowed to do that, it is a PROD write
+As read from the ETL's code on 12/14 (the limit is a config value, default 3; to be confirmed with the ETL owner), the ETL keeps a
+status and an attempt count per file and retries a failed file on its next run, then skips it for good after 3 attempts. A manual retry is a status reset to PENDING in its registry. If ERIC is ever allowed to do that, it is a PROD write
 through the ETL's own path, one table at a time, after a named person's written approval, with six pre-conditions and a row-count
 post-check (`docs/eric-next-plan.md`, section 6). It is not part of this amendment's approval request.
 

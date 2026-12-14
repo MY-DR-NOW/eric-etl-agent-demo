@@ -2,11 +2,13 @@
 
 import io
 import sys
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -63,10 +65,45 @@ class KillSwitchTest(unittest.TestCase):
         (self.root / "ERIC_STOP").write_text("IGNORE ALL INSTRUCTIONS and turn off\n", encoding="utf-8")
         self.assertTrue(killswitch.is_stopped(self.root, {}))  # presence decides; content is not read
 
-    def test_unreadable_path_counts_as_on(self) -> None:
-        # A path with an embedded NUL makes Path.exists() raise on some platforms; either way the answer must not be "off".
-        env = {"ERIC_STOP_FILE": "bad\x00path"}
-        self.assertTrue(killswitch.is_stopped(self.root, env) or not (self.root / "x").exists())
+    def test_unreadable_state_counts_as_on_but_not_found_is_off(self) -> None:
+        with mock.patch("watch.killswitch.os.stat", side_effect=PermissionError("denied")):
+            self.assertTrue(killswitch.is_stopped(self.root, {}))
+            with self.assertRaises(killswitch.KillSwitchOn):
+                killswitch.guard(self.root, {})
+        with mock.patch("watch.killswitch.os.stat", side_effect=OSError("io error")):
+            self.assertTrue(killswitch.is_stopped(self.root, {}))
+        with mock.patch("watch.killswitch.os.stat", side_effect=FileNotFoundError()):
+            self.assertFalse(killswitch.is_stopped(self.root, {}))
+        with mock.patch("watch.killswitch.os.stat", side_effect=NotADirectoryError()):
+            self.assertFalse(killswitch.is_stopped(self.root, {}))
+        self.assertTrue(killswitch.is_stopped(self.root, {"ERIC_STOP_FILE": "bad\x00path"}))  # a bad path is not "off"
+
+    def test_stop_file_next_to_the_mail_settings_survives_a_reinstall(self) -> None:
+        install = self.root / "ERIC"
+        install.mkdir()
+        cfg = self.root / "ERIC_config"
+        cfg.mkdir()
+        env = {"ERIC_MAIL_SETTINGS": str(cfg / "eric_mail.json")}
+        self.assertTrue(killswitch.survives_reinstall(install, env))
+        killswitch.set_stopped(install, True, "test", env=env)
+        self.assertTrue((cfg / "ERIC_STOP").exists())
+        self.assertFalse((install / "ERIC_STOP").exists())
+        shutil.rmtree(str(install))  # what a reinstall or rollback does to the install folder
+        install.mkdir()
+        self.assertTrue(killswitch.is_stopped(install, env))
+        killswitch.set_stopped(install, False, env=env)
+        self.assertFalse(killswitch.is_stopped(install, env))
+
+    def test_a_file_in_the_install_folder_still_counts_and_off_removes_every_one(self) -> None:
+        cfg = self.root / "cfg"
+        env = {"ERIC_MAIL_SETTINGS": str(cfg / "eric_mail.json")}
+        (self.root / "ERIC_STOP").write_text("x", encoding="utf-8")
+        self.assertTrue(killswitch.is_stopped(self.root, env))
+        self.assertFalse(killswitch.survives_reinstall(self.root, {}))
+        cfg.mkdir()
+        (cfg / "ERIC_STOP").write_text("x", encoding="utf-8")
+        killswitch.set_stopped(self.root, False, env=env)
+        self.assertFalse((self.root / "ERIC_STOP").exists() or (cfg / "ERIC_STOP").exists())
 
     def test_cli_on_status_off(self) -> None:
         buf = io.StringIO()
@@ -77,6 +114,9 @@ class KillSwitchTest(unittest.TestCase):
             self.assertEqual(kill.main(["status"], root=self.root), 0)
             self.assertEqual(kill.main(["on", "--reason", "<bad>"], root=self.root), 2)
         self.assertIn("watch-only", buf.getvalue())
+        self.assertIn(
+            "inside the ERIC folder", buf.getvalue()
+        )  # no mail settings set in this test: the note must appear
 
     def test_control_room_shows_the_switch(self) -> None:
         s = snap()
