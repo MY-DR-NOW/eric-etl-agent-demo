@@ -139,6 +139,7 @@ def run_drill(
     """Runs one scenario through the real pulse code, in the drill folder. Returns the pulse exit code (0 or 1)."""
     root = check_root(root)
     shutil.rmtree(root / "sandbox" / "pulse", ignore_errors=True)  # fresh state: the alert is always new
+    shutil.rmtree(root / "sandbox" / "approvals", ignore_errors=True)  # and the approval queue starts empty
     settings = mailer.MailSettings("file", (), ("PULSE",), "")  # drill mail is written to a file, never sent
     snap = load_snapshot(name, today)
     if SCENARIOS[name][2] == "BEHIND":
