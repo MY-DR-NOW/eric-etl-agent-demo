@@ -175,7 +175,7 @@ None of these switches anything on. Each "still needs" item is a request or sign
 Updated 12/14 night. Dates and owners are in section 12.
 - Done 12/14: the installer ran on the VM (trial, then real, v2 package); the feed is published every Pulse; outcomes for 12/08 to 12/14 recorded; the heartbeat and the Friday scorecard tasks are registered on the laptop.
 - This week (Amaan): rehearse and give the demo (12/15, 12/16); send the IT requests (now with the write login) and Privacy Amendment 1 (now with patient values to MAI Thinking 1); ask Vaibhavi to confirm as PROD-write approver and to accept the two-week window; ETL owner to confirm the retry limit; decide the alert noise (12/17).
-- Package v3 (trial 12/21, real 12/22), built from main once PRs 102 to 104 are merged (Amaan merges): approval flow, write path, L3 dry run, team-host mode, all switched off. How each gate is switched on: `docs/approvals-and-writes.md` (PR 104) and `docs/l3-dry-run.md` (PR 102). To practise the approvals page on the laptop with a drill, see the first section of the first of those.
+- Package v3 (trial 12/21, real 12/22), built from main (PRs 102 to 104 are merged): approval flow, write path, L3 dry run, team-host mode, all switched off. How each gate is switched on: `docs/approvals-and-writes.md` (PR 104) and `docs/l3-dry-run.md` (PR 102). To practise the approvals page on the laptop with a drill, see the first section of the first of those.
 - L2 requested Thu 12/24, working by Wed 12/30. L3 complete by Fri 1/29.
 
 Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibility. One PR per change; Amaan merges.
@@ -201,12 +201,12 @@ Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibi
 | 99 | Pulse launcher publishes the feed; weekly scorecard task installer; DEV rehearsal plan | B, C |
 | 100 | Gated model help for Ask ERIC (off): the model only names a tool | B |
 | 101 | Pipeline map gaps tool | B |
-| 102 (open) | Level 3 dry run: ERIC's restore decision (the ETL's own rule) and storage deferral beside what the ETL did, a compare tool, optional night-state input (off) | D |
-| 103 (open) | Patient-values switch for the model hook (off): needs `ERIC_ASK_MODEL_PHI=on` and a saved `PHI: APPROVED BAA <reference>` line | B |
-| 104 (open) | Approval queue and page, gated write path (fixed registry reset, DEV, STG or PROD, off), team-host mode (off), optional audit-stage and registry-attempt inputs (off) | D, B, C |
-| this PR | The two-week plan to L2 12/30 and L3 1/29, the write login and patient values in the IT and privacy drafts, the demo's "what comes next" | docs |
+| 102 | Level 3 dry run: ERIC's restore decision (the ETL's own rule) and storage deferral beside what the ETL did, a compare tool, optional night-state input (off) | D |
+| 103 | Patient-values switch for the model hook (off): needs `ERIC_ASK_MODEL_PHI=on` and a saved `PHI: APPROVED BAA <reference>` line | B |
+| 104 | Approval queue and page, gated write path (fixed registry reset, DEV, STG or PROD, off), team-host mode (off), optional audit-stage and registry-attempt inputs (off) | D, B, C |
+| 105 | The two-week plan to L2 12/30 and L3 1/29, the write login and patient values in the IT and privacy drafts, the demo's "what comes next" | docs |
 
-A PR marked "open" is not merged yet; it is listed as merged once it is. The next VM package is built from `main` after the merges and installed once with everything in it.
+All merged with CI green. The next VM package is built from `main` after the merges and installed once with everything in it.
 
 **Status by phase (12/14 evening)**
 
@@ -216,7 +216,7 @@ A PR marked "open" is not merged yet; it is listed as merged once it is. The nex
 | A Demo | Control Room, would-do panel, drill reload_certain, Ask ERIC on the laptop (86), static team page (97), demo script (89, 94); VM install done 12/14 (planned 12/15) | Rehearsal 12/15 15:00 and 12/16 morning |
 | B Team web and chat | Localhost website and fixed-tool chat (86), web tool and scorecard read the feed (97), static team page (97), 59-question graded set (91), weekly scorecard tool (90) and task installer (99), gated model hook (100) with a patient-values switch (103, off), pipeline map reader and gaps tool (91, 101), approvals page and team-host mode (104, off); Friday scorecard task registered 12/14 | Team host and sign-in (IT); written model approval with the BAA reference, and a check of the model endpoint; pipeline map content (owner, windows, dependents) written from the SOPs by people |
 | C Read access and dry runs | Would-have-done log (85), stale-lock context (92), storage headroom card without a login (98), DEV rehearsal plan (99), audit-stage and registry-attempt inputs (104, off), night-state input (102, off) | Read-only login (IT, DBA); DEV rehearsal run by Amaan (1/4 to 1/8); `ERIC_STORAGE_DIR`, `ERIC_READ_AUDIT_STAGES` and `ERIC_NIGHT_DIR` set on the VM after the trial install |
-| D Acting (gated) | Approval queue and page (104), gated write path tested against a fake database (104), L3 dry run for restore and storage deferral with a compare tool (102). All open PRs and switched off; nothing carried out | L2 request 12/24 and sign-off; write login (IT, DBA); DEV rehearsal 1/4 to 1/8; written approval per action and environment; the L3 decisions in section 12 |
+| D Acting (gated) | Approval queue and page (104), gated write path tested against a fake database (104), L3 dry run for restore and storage deferral with a compare tool (102). All merged and switched off; nothing carried out | L2 request 12/24 and sign-off; write login (IT, DBA); DEV rehearsal 1/4 to 1/8; written approval per action and environment; the L3 decisions in section 12 |
 
 **Not done, and why**
 - The 59 graded questions are a regression set on fixtures, tuned to the current output. They are not evidence of live accuracy.
