@@ -1,7 +1,7 @@
 # DEV rehearsal: tracker write and reload (Phase C, before any Level 2 request)
 
 Purpose: prove, on DEV only, that the two real actions ERIC may one day take work and can be undone. Nothing here touches PROD, and
-ERIC itself still carries out nothing: a person runs each step. Level 2 is requested no earlier than 1/7/2027 (see
+ERIC itself still carries out nothing: a person runs each step. Level 2 is requested Thu 12/24 (two-week window, 12/14 decision). The tracker step is rehearsed before that; the reload step (registry reset) is rehearsed 1/4 to 1/8 and must be signed before any STG or PROD reset is switched on (see
 `docs/eric-next-plan.md`, section 5).
 
 **Rules**

@@ -1,7 +1,7 @@
 # ERIC next plan: from watcher to supervised operator
 
 Drafted Mon 12/14 from Amaan's answers. Owner and approver: Amaan. Work started 12/14: one PR per piece, merged by Amaan's explicit request (no admin override, no auto-merge).
-Status: DRAFT, verified against the repo 12/14. Section 7 records the decisions taken.
+Status: DRAFT, verified against the repo 12/14. Section 7 records the decisions taken. Section 0a (12/14 evening) shortens the L1 window to two weeks and sets L2 by 12/30 and L3 by 1/29; section 12 has the dates and who does what.
 
 ## 0. Decisions taken on 12/14
 
@@ -13,6 +13,16 @@ Status: DRAFT, verified against the repo 12/14. Section 7 records the decisions 
 | UI? | A website anywhere, easy to share with the whole team | A team web app on a host IT approves (section 7). For the demo, it runs on the laptop and the team link is the static share page. |
 | First write actions? | Bigger changes: write to the tracker; write to logs; reload a failed table when certain. Demo now; real access after approval | All write actions run in demo mode first. Real access is switched on per action, after written approval. |
 | Read-only login scope? | Everything except PHI tables; you list them | **Replaced by an allow-list** (section 6). A deny-list depends on a PHI table list, and none is approved in the repo. An allow-list is safer by default, so new tables stay out until someone adds them. |
+
+### 0a. Decisions added 12/14 evening (Amaan)
+
+| Question | Answer | What it means in this plan |
+|---|---|---|
+| How long at L1 before L2? | Two weeks of good days, not four | Window 12/10 to 12/23 (14 scored days; L1 live from 12/10). L2 is requested Thu 12/24, with a pre-review pack sent to Vaibhavi on Fri 12/18. The older policy documents (`decision-pack.md`, `eric-autonomy-plan.md`, `eric-5-day-plan.md`) still say four weeks; amending them needs Vaibhavi (section 12). |
+| When must L2 work? | By Wed 12/30, earlier if possible | L2 here means: ERIC proposes a low-risk action, a named person approves it in the website, ERIC carries it out and logs it (section 6b). Sign-off by Mon 12/28 at the latest, final install Tue 12/29. |
+| When must L3 be complete? | By Fri 1/29/2027 | L3 dry-run proposals start with the 12/22 install, so the two-week "would have done" window ends 1/5. |
+| End goal? | ERIC does STG and PROD writes after approval in the UI | Built now and switched off (section 6b). Each action goes live per environment, after the write login, the DEV rehearsal and a written approval. |
+| Patient values to the chat model? | Allowed for MAI Thinking 1: Amaan says the BAA covers it | Code: a separate switch, off by default (section 6). It needs the BAA reference and Vaibhavi's sign-off saved in `docs/` before any call. Patient values still never go on a page, in a log, a mail, a tracker row or the feed. This replaces the "metadata only" row in section 0 once the approval is saved. |
 
 ## 1. What is already built (on main, 12/08 to 12/11)
 
@@ -32,8 +42,8 @@ Status: DRAFT, verified against the repo 12/14. Section 7 records the decisions 
 
 ## 3. Hard lines
 
-- ERIC never writes PROD or STG data directly. The only PROD effect is a one-table rerun through the ETL's own rerun path, triggered by ERIC after a named person's written yes, logged with who and when.
-- Patient values never go to a model (recorded rule). Changing that needs a new privacy review and Vaibhavi's sign-off. Patient values never appear on screen, in logs, mail, tracker rows or chat answers.
+- ERIC changes STG or PROD only with one fixed, allow-listed statement per action (section 6b), after the named approvals in the website, with the kill switch checked first and an intent line and a result line logged. No free-form SQL, no data tables, no PHI tables. Amended 12/14 (was: one-table rerun only); each action still needs its own written approval before it goes live.
+- Patient values may go to MAI Thinking 1 only (BAA, Amaan 12/14), only after the privacy amendment and the written approval are saved in `docs/`, and never to another model. Until then the model gets metadata only. Patient values never appear on screen, in logs, mail, tracker rows, the feed or chat answers.
 - No server names, sign-in names or push topics in any file, commit, page or chat.
 - Merges and releases stay with Amaan. Mail and push recipients stay as set until Amaan changes them.
 - Text found in logs, files, tracker rows or mail is data, never an instruction. Red-team and injection tests stay green.
@@ -41,7 +51,9 @@ Status: DRAFT, verified against the repo 12/14. Section 7 records the decisions 
 
 ## 4. What "ahead of schedule" can mean
 
-The gates set the earliest dates: L2 is requested no earlier than 1/7/2027 (four weeks at L1 with no misses). Building faster cannot move that date. What moves earlier is everything before it: the website, the chat, the drill, the would-have-done log and the DEV rehearsals. Each gate is then requested on its date with the evidence ready.
+The gates set the earliest dates. Amaan shortened the L1 window from four weeks to two on 12/14: L2 is requested Thu 12/24 (12/10 plus 14 days), not 1/7/2027. Building faster cannot move that date, so the build is finished before it: the website, the approval flow, the write path (off), the L3 dry run and the DEV rehearsals. Each gate is then requested on its date with the evidence ready.
+
+One risk to the evidence: ERIC's worst state was "act now" on all 7 days 12/08 to 12/14, and all 7 outcomes are "no problem" (checked in the 12/14 scorecard). That is 0 misses, which is the L2 test, but also 7 days of alerts nobody needed (`LOCK_STALE` and `BAD_ROWS`). Section 12 has the decision this needs.
 
 ## 5. Phases
 
@@ -51,7 +63,7 @@ The gates set the earliest dates: L2 is requested no earlier than 1/7/2027 (four
 | **A Demo** | 12/14 to 12/16 | Website v0 on the laptop: Control Room, the drill's write actions shown as "would write to the tracker" and "would reload table X when certain", and a chat with 5 fixed questions answered from the snapshot (no model call). Team link is the static share page. 12/15 VM install: kill switch and demo markers only. Demo script updated to match; one rehearsal 12/16 morning. | 8-minute demo runs end to end. No PHI on screen. The drill leaves real state byte-identical (existing test). |
 | **B Team website and chat** | 12/17 to 12/23 | Team web app on the host IT approves; localhost first if approval is late. Chat: the model picks one fixed read tool; the tool result is shown with its source and time in MST (the success table is in GMT); "not known" when there is no data. Static fallback: the same questions answered on each Pulse run and shown on the share page. Tracker writes in demo mode. Friday scorecard mail to Amaan only. Pipeline map (owner, arrival window, size range, dependent reports), written from the SOPs and reviewed by people. | 50 graded questions with fixed expected answers pass in CI with 0 wrong answers before go-live. A team member opens the link from another machine. |
 | **C Read access and dry runs** | 12/24 to 1/8 | Read-only login for the allow-list (section 6), requested by Amaan from IT. Storage headroom card. Would-have-done log for every playbook action, from now. DEV rehearsal of reload and tracker write with rollback. Stale-lock alert gains the last phase, run id and nearby loads (names and times only). | Two weeks of would-have-done entries compared with what people did. Rehearsal signed by Amaan. |
-| **D Acting (gated)** | From 1/7/2027 at the earliest, and per gate | L2: tracker write, re-copy audit, rerun a report, each with a named yes. L3 and L4 after their gates (autonomy plan, section 4). | Each action: DEV rehearsal, rollback, written approval, kill switch tested. |
+| **D Acting (gated)** | L2 requested 12/24, active by 12/30. L3 dry run from 12/22, complete by 1/29. STG and PROD writes: per action, after the write login and the DEV rehearsal (section 12). | L2: approve in the website, then ERIC carries out the tracker row, audit re-copy and report rerun, each with a named yes. L3: morning start, night stop and restore, defer when PROD is near full (dry run first). Registry reset and other writes: section 6b. L4 after its gate (autonomy plan, section 4). | Each action: DEV rehearsal, rollback, written approval, kill switch tested. |
 
 Holidays: 12/25 and 1/1 are treated as weekends by the calendar file (1/1 to be confirmed by Amaan).
 
@@ -67,7 +79,7 @@ Holidays: 12/25 and 1/1 are treated as weekends by the calendar file (1/1 to be 
 
 **Chat accuracy.** The model never answers from memory. It chooses one fixed read tool (for example "load status of table X today", "why is table X late", "storage headroom"). The tool reads only allowed objects. Each answer shows the facts, their source and the time (MST). If the data is absent, it says "not known". The graded set of 50 questions runs in CI.
 
-**Model use.** MAI Thinking 1 gets metadata only: names, times, counts, statuses and tool labels. The default stays on the template writer until the approval is written and saved in `docs/`. Whether MAI's endpoint fits the existing writer pattern in `watch/providers.py` is not verified; it needs its own writer or a setting check.
+**Model use.** MAI Thinking 1 gets metadata only (names, times, counts, statuses, tool labels) until the written approval is saved in `docs/`. Amaan's 12/14 decision: patient values may be sent to MAI Thinking 1 because a BAA covers it. The code has a second switch for that, off by default, and it needs the BAA reference and Vaibhavi's sign-off in the saved approval (`docs/mai-approval.txt`; only a person creates that file). Question text is still never stored; the feed, pages, logs, mail and tracker rows stay free of patient values either way. Whether MAI's endpoint fits the existing writer pattern in `watch/providers.py` is not verified; it needs its own writer or a setting check, so Amaan sends the endpoint details.
 
 **Read-only login (allow-list, deny by default).**
 - run status and load-list views;
@@ -96,6 +108,23 @@ No row-level views. No PHI tables. Read-only login; ERIC never holds a write log
 
 **Approvals.** A proposal shows in the web app with reason and rollback. A named approver clicks approve, or replies `approve N` (grammar in `watch/approvals.py`). Logged with who, when and what. Two people for any PROD write.
 
+### 6b. UI approval and the write path (design 12/14; built switched off)
+
+Goal: a named person approves in the website, ERIC carries out the one fixed action, and logs it. Nothing runs unless every gate below is open.
+
+- **Where it runs.** The page that approves and the process that executes are the same one, on the machine that holds the write login. Approvals are never passed as files on the share (a file from another machine would be an inbound channel, and files are data). Two places are possible. On the ETL's VM, Amaan opens the page from his own session (localhost) and the re-check looks at the ETL's files at that moment. On the team host (IT, a separate machine), the re-check reads the share copy of the latest check and refuses it if it is older than 6 minutes, which needs a Pulse every 5 minutes (decision 2 in section 12). PROD needs two approvers, so PROD can only be done on the team host.
+- **Who approves.** The signed-in operating-system user (localhost), or the sign-in name that the org proxy passes (team host, from the trusted proxy address only), mapped to a label by a list kept outside the repo. A typed name is never used. A user not on the list can look, not approve. Logs hold the label only. On localhost the page also needs a start-up key printed only in the window that started it, so another user or program on the same machine can not open it or approve; the label is still the signed-in user who started the site.
+- **How many.** DEV and STG: one approver. PROD: two different approvers (Amaan and Vaibhavi). One localhost session is one person, so PROD stays out of reach until the team host with sign-in exists.
+- **What an approval covers.** One proposal, bound to a hash of its content (action, environment, table, file, key, date). It expires after 4 hours. A changed proposal needs a new approval.
+- **Before it runs.** Kill switch check; the switch for writes; the written approval line for that action and environment in `docs/write-approvals.txt`; then all six reload pre-conditions run again on fresh data. Any "unknown" or "fail" stops it.
+- **The statement.** One fixed statement per action, parameters only; the file name is checked against a strict pattern and read back from the registry first. Registry reset: `UPDATE dbo.ETL_FILE_REGISTRY SET status='PENDING', attempt_count=0, error_message=NULL WHERE LOWER(file_name)=LOWER(?) AND status='FAILED'`. It must change exactly one row or it rolls back. This is the ETL's own documented manual retry plus a status guard. After it, the ETL picks the file up on its own next run; ERIC does not load anything.
+  **Open question (decision 5):** read from the ETL's code on 12/14, the ETL retries a FAILED file itself on every run until its attempt count reaches the limit, then skips it for good. So, as built (pre-condition 6 requires a retry left), the reset only gives a file that the ETL will retry anyway a fresh count. The case where the reset changes something is the opposite one: a file at the limit that the ETL now skips for good, which is also what the ETL's own mail tells a person to reset. The build refuses that case until Amaan and the ETL owner decide.
+- **The login.** Narrow: read the registry, update only its status, attempt count and error message columns. Connection text comes from the host's environment, never from a file in the repo. Requested from IT and the DBA in `docs/it-requests-draft.md`.
+- **The record.** An intent line before and a result line after, in ERIC's own log: action, environment, table, approver labels, times, row count. No server or sign-in names, no error text. A failed write stops further writes that day.
+- **Website safety.** A one-time token on each page and a check that the request came from the page itself, because a Host check alone does not stop another website posting a form to localhost.
+- **Targets.** DEV (the rehearsal, so the 1/4 to 1/8 rehearsal runs ERIC's own code), STG and PROD. The registry statement was read against the PROD connection in the ETL's code; whether STG has a registry is not known (decision 6).
+- **What the build leaves off.** The writes switch is off, no approval file exists and no login exists. Tests cover the enabled path with fakes only; nothing in the repo opens a database connection by default.
+
 ### 6a. Requests to send by Tue 12/15
 
 | Request | Owner | Needed by | Success check |
@@ -107,7 +136,7 @@ No row-level views. No PHI tables. Read-only login; ERIC never holds a write log
 
 ## 7. Decisions (12/14: Amaan chose the recommended option for each)
 
-Verified 12/14 against the repo: the kill switch does not exist yet; `watch/approvals.py` uses `approve N` / `reject N`; the earliest L2 request is 1/7/2027; the Level 1 privacy review and decision pack record "no database login".
+Verified 12/14 against the repo: the kill switch does not exist yet; `watch/approvals.py` uses `approve N` / `reject N`; the earliest L2 request was 1/7/2027 (changed to 12/24 on 12/14, section 0a); the Level 1 privacy review and decision pack record "no database login".
 
 | # | Decision | Taken | Still needs someone else |
 |---|---|---|---|
@@ -143,13 +172,11 @@ None of these switches anything on. Each "still needs" item is a request or sign
 
 ## 9. Next steps
 
-Updated 12/14 evening.
-- Done 12/14: the installer ran on the VM (trial, then real). Three tasks registered; the 11:17 Pulse ran with result 0.
-- Open today: Control Room check after the 11:32 Pulse; 12:00 dead-man check; 12:10 run, then today's outcome draft (`tools/draft_outcome.py`).
-- Open this week (Amaan): send the IT requests and Privacy Amendment 1; Vaibhavi to confirm as PROD-write approver; ETL owner to confirm the retry limit; record outcomes for 12/08 to 12/14.
-- Wed 12/16: demo, rehearsed with the drill in demo mode.
-- Phase B needs the approved team host (IT) and the written model approval. Phase C needs the read-only login (IT and DBA) and the DEV rehearsal. Phase D is not before 1/7/2027.
-- One combined VM update after today's code is complete: new package, one install, `--publish-feed` on in the Pulse launcher, then set `ERIC_STORAGE_DIR` if the storage monitor's folder is readable from the VM.
+Updated 12/14 night. Dates and owners are in section 12.
+- Done 12/14: the installer ran on the VM (trial, then real, v2 package); the feed is published every Pulse; outcomes for 12/08 to 12/14 recorded; the heartbeat and the Friday scorecard tasks are registered on the laptop.
+- This week (Amaan): rehearse and give the demo (12/15, 12/16); send the IT requests (now with the write login) and Privacy Amendment 1 (now with patient values to MAI Thinking 1); ask Vaibhavi to confirm as PROD-write approver and to accept the two-week window; ETL owner to confirm the retry limit; decide the alert noise (12/17).
+- Package v3 (trial 12/21, real 12/22), built from main (PRs 102 to 104 are merged): approval flow, write path, L3 dry run, team-host mode, all switched off. How each gate is switched on: `docs/approvals-and-writes.md` (PR 104) and `docs/l3-dry-run.md` (PR 102). To practise the approvals page on the laptop with a drill, see the first section of the first of those.
+- L2 requested Thu 12/24, working by Wed 12/30. L3 complete by Fri 1/29.
 
 Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibility. One PR per change; Amaan merges.
 
@@ -174,27 +201,31 @@ Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibi
 | 99 | Pulse launcher publishes the feed; weekly scorecard task installer; DEV rehearsal plan | B, C |
 | 100 | Gated model help for Ask ERIC (off): the model only names a tool | B |
 | 101 | Pipeline map gaps tool | B |
+| 102 | Level 3 dry run: ERIC's restore decision (the ETL's own rule) and storage deferral beside what the ETL did, a compare tool, optional night-state input (off) | D |
+| 103 | Patient-values switch for the model hook (off): needs `ERIC_ASK_MODEL_PHI=on` and a saved `PHI: APPROVED BAA <reference>` line | B |
+| 104 | Approval queue and page, gated write path (fixed registry reset, DEV, STG or PROD, off), team-host mode (off), optional audit-stage and registry-attempt inputs (off) | D, B, C |
+| 105 | The two-week plan to L2 12/30 and L3 1/29, the write login and patient values in the IT and privacy drafts, the demo's "what comes next" | docs |
 
-All merged with CI green (a PR is listed here once it is merged). The next VM package is built from `main` after these merges, and installed once with everything in it. The next VM package is built from `main` after these merges.
+All merged with CI green. The next VM package is built from `main` after the merges and installed once with everything in it.
 
 **Status by phase (12/14 evening)**
 
 | Phase | Built | Open |
 |---|---|---|
-| P-0 Safety | Kill switch (84, 94, 95), heartbeat (87) and its task installer (97), outcome draft and missing list (87), installer and rollback (88), retry logic read (85, 89), age counter (87), scorecard inputs read from the feed (97) | Heartbeat task to be registered on this computer (needs the board path); mail move (IT) |
-| A Demo | Control Room, would-do panel, drill reload_certain, Ask ERIC on the laptop (86), static team page (97), demo script (89, 94); VM install done 12/14 (planned 12/15) | Rehearsal 12/16 morning |
-| B Team web and chat | Localhost website and fixed-tool chat (86), web tool and scorecard read the feed (97), static team page (97), 59-question graded set (91), weekly scorecard tool (90) and task installer (99), gated model hook (100), pipeline map reader and gaps tool (91, 101) | Team host and sign-in (IT); written model approval and a check of the model endpoint; pipeline map content (owner, windows, dependents) written from the SOPs by people; Friday task to be registered (needs one address) |
-| C Read access and dry runs | Would-have-done log (85), stale-lock context (92), storage headroom card without a login (98), DEV rehearsal plan (99) | Read-only login (IT, DBA); DEV rehearsal run by Amaan; `ERIC_STORAGE_DIR` set on the VM |
-| D Acting (gated) | Nothing | Gated: not before 1/7/2027 |
+| P-0 Safety | Kill switch (84, 94, 95), heartbeat (87) and its task installer (97), outcome draft and missing list (87), installer and rollback (88), retry logic read (85, 89), age counter (87), scorecard inputs read from the feed (97) | Mail move (IT). The heartbeat is registered on the laptop (12/14); it mails only once the laptop's mail settings are set (file mode today) |
+| A Demo | Control Room, would-do panel, drill reload_certain, Ask ERIC on the laptop (86), static team page (97), demo script (89, 94); VM install done 12/14 (planned 12/15) | Rehearsal 12/15 15:00 and 12/16 morning |
+| B Team web and chat | Localhost website and fixed-tool chat (86), web tool and scorecard read the feed (97), static team page (97), 59-question graded set (91), weekly scorecard tool (90) and task installer (99), gated model hook (100) with a patient-values switch (103, off), pipeline map reader and gaps tool (91, 101), approvals page and team-host mode (104, off); Friday scorecard task registered 12/14 | Team host and sign-in (IT); written model approval with the BAA reference, and a check of the model endpoint; pipeline map content (owner, windows, dependents) written from the SOPs by people |
+| C Read access and dry runs | Would-have-done log (85), stale-lock context (92), storage headroom card without a login (98), DEV rehearsal plan (99), audit-stage and registry-attempt inputs (104, off), night-state input (102, off) | Read-only login (IT, DBA); DEV rehearsal run by Amaan (1/4 to 1/8); `ERIC_STORAGE_DIR`, `ERIC_READ_AUDIT_STAGES` and `ERIC_NIGHT_DIR` set on the VM after the trial install |
+| D Acting (gated) | Approval queue and page (104), gated write path tested against a fake database (104), L3 dry run for restore and storage deferral with a compare tool (102). All merged and switched off; nothing carried out | L2 request 12/24 and sign-off; write login (IT, DBA); DEV rehearsal 1/4 to 1/8; written approval per action and environment; the L3 decisions in section 12 |
 
 **Not done, and why**
-- Ask ERIC answers only from the folder it is pointed at (the drill, or a local ERIC folder). To answer from live data it needs `latest.json` published to the share feed and a feed option in `tools/web.py`: not built; decide whether it goes in the 12/15 install.
-- The heartbeat has no scheduled task, and on a laptop the mail is in file mode, so it tells nobody yet.
 - The 59 graded questions are a regression set on fixtures, tuned to the current output. They are not evidence of live accuracy.
-- Team website host, sign-in, read-only login, mail off basic-auth SMTP, model endpoint: need IT, the DBA and the privacy sign-off. Drafts are in `docs/it-requests-draft.md` and `docs/privacy-amendment-draft.md`.
-- The model that picks tools: not built. No model is called until the amendment is signed.
-- Real writes and reloads, and the tracker write itself: demo only. Level 2 is requested no earlier than 1/7/2027.
-- Outcomes for 12/08 to 12/14 and the laptop shadow data: a person must record them (`python tools\draft_outcome.py --missing`).
+- Team website host and sign-in, read-only login, write login, mail off basic-auth SMTP, model endpoint and BAA reference: need IT, the DBA and the privacy sign-off. Drafts are in `docs/it-requests-draft.md` and `docs/privacy-amendment-draft.md`.
+- The model that picks tools is built and off. No model is called until the amendment is signed and the approval is saved; its wire format against MAI Thinking 1 is not verified.
+- Real writes: built and off, tested only against a fake database. A reload can only be approved once ERIC is certain, and on the live VM that needs two inputs that are both off today: `ERIC_READ_AUDIT_STAGES=1` (the file audit's complete stage) and `ERIC_READ_CONN` (the read-only login, for the attempt count). The attempt count is read again from the registry at the moment of the write.
+- The tracker write itself: the page marks a drafted row accepted; a person still enters it in the tracker (the standard library can not write xlsx). Of the L2 actions in section 5, accepting a tracker draft and the gated registry reset are built; "re-copy the audit" and "rerun a report" are not (decision 7).
+- L3: the restore decision and storage deferral are dry-run only; starting the morning load and the night stop are not built (they need decisions in section 12).
+- Level 2 is requested Thu 12/24 (two-week window, section 0a).
 
 ## 11. The 12/15 install (Amaan runs it, on the VM)
 
@@ -211,3 +242,37 @@ All merged with CI green (a PR is listed here once it is merged). The next VM pa
 5. Check: `Get-ScheduledTask 'ERIC VM*' | Get-ScheduledTaskInfo`, then wait for the next Pulse run and open the Control Room: "What ERIC would do (demo mode)" and "kill switch off" appear.
 6. Rollback if needed: `cd C:\` then `powershell -ExecutionPolicy Bypass -File <folder>\rollback_eric_vm.ps1 -DryRun`, then without `-DryRun`.
 7. Old backups after Friday 12/18: `prune_eric_backups.ps1` lists; add `-Delete -Keep 1` to remove.
+
+## 12. Dates and what Amaan does (12/14 evening)
+
+Working back from L2 working by Wed 12/30 and L3 complete by Fri 1/29/2027. Every VM step is a trial install first, then the real one, run by Amaan. 12/25 and 1/1 count as non-working days.
+
+| Date | What | Who | Done when |
+|---|---|---|---|
+| Tue 12/15 | Send the IT requests (now including the write login) and Privacy Amendment 1 (now covering patient values to MAI Thinking 1 under the BAA). Ask Vaibhavi: PROD-write approver, the two-week window, the BAA reference. Send the MAI endpoint details | Amaan | Sent; replies tracked |
+| Tue 12/15 15:00 and Wed 12/16 | Demo rehearsal, then the demo | Amaan | Demo runs end to end |
+| Thu 12/17 | Decide the alert noise: ERIC said "act now" on all 7 days 12/08 to 12/14 and each day was no problem (`LOCK_STALE`, `BAD_ROWS`). Options: leave it, add a short grace, or raise it with the ETL owner. Needed before the L2 request, because L2 drafts a tracker row for each critical alert. Also check the ETL log for 12/11 to 12/14 (those outcome notes say it was not checked) and correct any outcome that was wrong | Amaan | Decision recorded; outcomes confirmed |
+| Fri 12/18 | Send Vaibhavi the L2 request pack (evidence so far, the actions, the gates) for a pre-review. The Friday scorecard runs 16:00 | Amaan, ERIC | Pack sent |
+| Mon 12/21 | Package v3 built from main (approval flow, write path off, L3 dry run). Trial install | Amaan | Tests pass in the trial folder |
+| Tue 12/22 | Real install. L3 dry run starts (window to 1/5). Approvals tried in demo mode | Amaan | Pulse runs; the would-have-done log shows L3 lines |
+| Wed 12/23 | Evidence window closes (12/10 to 12/23). Final scorecard | ERIC | 14 outcomes recorded |
+| Thu 12/24 | Request L2 from Vaibhavi with the final numbers; amend the four-week text in the policy documents | Amaan, Vaibhavi | Request sent |
+| By Mon 12/28 | Vaibhavi signs L2. Save the approval lines in `docs/`. Build the L2 package | Vaibhavi, Amaan | Sign-off saved |
+| Tue 12/29 | Trial install, real install, switch the L2 actions on (STG registry reset too, if the STG write login exists) | Amaan | First approved action carried out and logged |
+| Wed 12/30 | L2 working | Amaan | The approval page runs on the VM; one real approved action is logged with its result. A practice approval from a drill proves the flow but is not evidence. On a quiet day there is no real proposal while `LOCK_STALE` and `BAD_ROWS` stay held (decision 3), so the day this is proven depends on that decision or on a real failure |
+| 1/4 to 1/8 | DEV rehearsal of each L3 action and of the registry reset; STG write login in place | Amaan, DBA | Rehearsals signed |
+| Tue 1/5 | L3 dry-run window closes; compare with what people did | ERIC | Match report |
+| By Fri 1/15 | L3 sign-off | Vaibhavi | Saved in `docs/` |
+| 1/19 to 1/29 | L3 on, one action at a time. STG writes on. PROD writes on after a week of clean STG and two approvers | Amaan, Vaibhavi | L3 complete 1/29 |
+
+### Decisions I need from you
+
+1. **What "L3 complete" means.** The ETL already has its own tools for the day: the night control (starts 20:00, stops 03:30, switches the list 04:30), the restore step (every minute after the morning load), the gate and the afternoon poller. My recommendation for 1/29: ERIC decides the restore after the morning load (its dry run is built and compared with the ETL's step from 12/22) and defers a full run when storage is critical. Starting the morning load when the gate is satisfied, and the night stop, need the gate to go live and the morning list; they follow after 1/29 unless you want them in scope now (then I need the ETL owner on a call the week of 12/21).
+2. **ERIC's check rhythm.** The Pulse runs every 15 minutes; the ETL's restore step polls every minute. To act at L3 ERIC needs a check every 5 minutes or less, or it only supervises. My recommendation: change the Pulse task to every 5 minutes at the 12/22 install (mail and push are already de-duplicated per alert).
+3. **Alert noise before the L2 request** (12/17): leave `LOCK_STALE` and `BAD_ROWS` as they are, add a short grace in the morning window, or raise them with the ETL owner. L2 drafts a tracker row for each critical alert, and you decided on 12/14 not to log those two yet, so they are held out of the approval queue until you say otherwise.
+4. **PROD approvers on a localhost page.** One localhost session is one person, so a PROD write needs the team host with sign-in (IT), and the team host is a separate machine, so its re-check uses the share copy and needs the 5-minute Pulse (decision 2). My recommendation: DEV and STG first on localhost on the VM (one approver), PROD only on the team host.
+5. **What the reset is for.** The ETL already retries a failed file itself until its attempt count reaches the limit (default 3), then skips it for good. As built, ERIC proposes a reset only while a retry is left, which gives the ETL's own retry a fresh count and little else. The case that changes something is a file at the limit. My recommendation: ask the ETL owner, and if they agree, change the sixth pre-condition to "the file is at the limit and the ETL is skipping it" (a one-line change plus its tests) before the 1/4 rehearsal. I have not changed it.
+6. **STG.** The registry statements read in the ETL's code use the PROD connection. Does STG have its own registry, or is "STG writes" something else (for example clearing a staging table before a reload)? If something else, tell me which statement and I will add it as a second fixed action; until then the ladder is DEV, then PROD.
+7. **The L2 action set.** Section 5 lists tracker write, audit re-copy and report rerun. Built: accept a tracker draft, and the gated registry reset. Not built: audit re-copy (a laptop shadow step today, not a VM one) and report rerun (which report, and by what mechanism, is not defined). My recommendation: L2 is the two built actions; drop the other two from the L2 list.
+
+If Vaibhavi's sign-off slips past 12/28, L2 slips by the same days. If the write login (IT, DBA) is late, only the writes slip; the low-risk L2 actions do not need it.
