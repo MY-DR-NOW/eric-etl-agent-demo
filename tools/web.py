@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT))
 
 from tools import pulse as run_pulse  # noqa: E402
 from watch import ask  # noqa: E402
+from watch import ask_model  # noqa: E402
 from watch import forecast  # noqa: E402
 from watch import pipeline_map  # noqa: E402
 from watch import pulse as rules  # noqa: E402
@@ -109,6 +110,7 @@ def load_context(root: Path, feed: Optional[Path] = None) -> Optional[ask.Contex
         eta,
         pipeline_map.info,
         _storage(feed),
+        ask_model.load_picker(),
     )
 
 
