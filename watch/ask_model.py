@@ -12,8 +12,15 @@ All of these must be true before any call is made:
     (bearer, the default, or api-key). The wire format is the OpenAI-style chat call already used by watch/providers.py; whether the
     approved model's endpoint accepts it is NOT verified yet and needs one check before the switch is turned on.
 
-A question that looks like it holds patient information (long digit runs, dates, e-mail addresses) is never sent. The question is
-cut to 200 characters, and the key never appears in an error message.
+A question that looks like it holds patient information (long digit runs, dates, e-mail addresses) is never sent, unless the
+patient-values switch below is open. The question is cut to 200 characters, and the key never appears in an error message.
+
+Patient values (Amaan, 12/14: a BAA covers MAI Thinking 1). Off by default. It opens only when BOTH are true:
+  * ERIC_ASK_MODEL_PHI=on (set by a person), and
+  * the saved approval file also holds a line `PHI: APPROVED BAA <reference>` (saved by a person, after the privacy amendment).
+Then the identifier filter is skipped, and only the length limit stays. This changes nothing else: the model still sees only the
+question text and still answers with one word from the list; the question is never stored; no page, log, mail, feed or tracker row
+ever holds it; and only this one endpoint is ever called.
 """
 
 from __future__ import annotations
@@ -51,7 +58,9 @@ _UNSAFE = (
 Picker = Callable[[str], Optional[str]]
 
 
-def safe_to_send(question: str) -> bool:
+def safe_to_send(question: str, phi: bool = False) -> bool:
+    if phi:
+        return 0 < len(question) <= 200
     return 0 < len(question) <= 200 and not any(p.search(question) for p in _UNSAFE)
 
 
@@ -59,6 +68,18 @@ def approved(path: Path = APPROVAL_FILE) -> bool:
     try:
         with open(str(path), encoding="utf-8-sig") as fh:
             return fh.readline().strip().upper().startswith("APPROVED")
+    except OSError:
+        return False
+
+
+_PHI_LINE = re.compile(r"^PHI:\s*APPROVED\s+BAA\s+\S+", re.IGNORECASE)
+
+
+def phi_approved(path: Path = APPROVAL_FILE) -> bool:
+    """True if the saved approval has a `PHI: APPROVED BAA <reference>` line."""
+    try:
+        with open(str(path), encoding="utf-8-sig") as fh:
+            return any(_PHI_LINE.match(line.strip()) for line in fh)
     except OSError:
         return False
 
@@ -85,8 +106,10 @@ def load_picker(
         transport,
     )
 
+    phi = e.get("ERIC_ASK_MODEL_PHI", "").strip().lower() == "on" and phi_approved(approval)
+
     def pick(question: str) -> Optional[str]:
-        if not safe_to_send(question):
+        if not safe_to_send(question, phi):
             return None
         try:
             reply = writer.complete(SYSTEM, "Question: " + question, 20.0)
