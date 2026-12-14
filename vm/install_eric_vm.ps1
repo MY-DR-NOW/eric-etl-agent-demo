@@ -27,6 +27,7 @@ param(
     [switch]$PreflightOnly
 )
 $ErrorActionPreference = 'Stop'
+function Fail([string]$Message) { Write-Host "ERROR: $Message"; exit 1 }
 
 function Test-InsideFolder([string]$Path, [string]$Folder) {
     $p = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
@@ -34,11 +35,11 @@ function Test-InsideFolder([string]$Path, [string]$Folder) {
     return ($p.Equals($f, [StringComparison]::OrdinalIgnoreCase) -or
         $p.StartsWith($f + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase))
 }
-if (Test-InsideFolder (Get-Location).Path $Target) { throw "PowerShell is inside $Target. Run: cd C:\   then start the installer again." }
-if (Test-InsideFolder $Zip $Target) { throw "the zip is inside $Target. Move it to another folder first." }
-if ($PSScriptRoot -and (Test-InsideFolder $PSScriptRoot $Target)) { throw "this script is inside $Target. Run a copy from another folder." }
-if (-not (Test-Path -LiteralPath $Zip)) { throw "the zip was not found: $Zip" }
-if (-not (Get-Command $Python -ErrorAction SilentlyContinue)) { throw "Python was not found: $Python" }
+if (Test-InsideFolder (Get-Location).Path $Target) { Fail "PowerShell is inside $Target. Run: cd C:\   then start the installer again." }
+if (Test-InsideFolder $Zip $Target) { Fail "the zip is inside $Target. Move it to another folder first." }
+if ($PSScriptRoot -and (Test-InsideFolder $PSScriptRoot $Target)) { Fail "this script is inside $Target. Run a copy from another folder." }
+if (-not (Test-Path -LiteralPath $Zip)) { Fail "the zip was not found: $Zip" }
+if (-not (Get-Command $Python -ErrorAction SilentlyContinue)) { Fail "Python was not found: $Python" }
 Write-Host "0. pre-flight OK"
 if ($PreflightOnly) { return }
 

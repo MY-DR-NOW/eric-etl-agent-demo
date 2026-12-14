@@ -15,6 +15,7 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+function Fail([string]$Message) { Write-Host "ERROR: $Message"; exit 1 }
 
 function Test-InsideFolder([string]$Path, [string]$Folder) {
     $p = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
@@ -22,13 +23,13 @@ function Test-InsideFolder([string]$Path, [string]$Folder) {
     return ($p.Equals($f, [StringComparison]::OrdinalIgnoreCase) -or
         $p.StartsWith($f + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase))
 }
-if (Test-InsideFolder (Get-Location).Path $Target) { throw "PowerShell is inside $Target. Run: cd C:\   then start the rollback again." }
-if ($PSScriptRoot -and (Test-InsideFolder $PSScriptRoot $Target)) { throw "this script is inside $Target. Run a copy from another folder." }
+if (Test-InsideFolder (Get-Location).Path $Target) { Fail "PowerShell is inside $Target. Run: cd C:\   then start the rollback again." }
+if ($PSScriptRoot -and (Test-InsideFolder $PSScriptRoot $Target)) { Fail "this script is inside $Target. Run a copy from another folder." }
 
 $parent = Split-Path $Target -Parent
 $leaf = Split-Path $Target -Leaf
 $backup = Get-ChildItem -LiteralPath $parent -Directory -Filter "$leaf.before_*" | Sort-Object Name -Descending | Select-Object -First 1
-if (-not $backup) { throw "no $leaf.before_* folder was found in $parent; nothing to roll back to" }
+if (-not $backup) { Fail "no $leaf.before_* folder was found in $parent; nothing to roll back to" }
 $aside = "$Target.failed_$(Get-Date -Format yyyyMMdd_HHmmss)"
 $tasks = @('ERIC VM 0810', 'ERIC VM 1210', 'ERIC VM Pulse')
 Write-Host "Plan: stop and disable $($tasks -join ', ')"

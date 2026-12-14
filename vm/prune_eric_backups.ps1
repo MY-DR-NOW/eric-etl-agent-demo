@@ -14,11 +14,12 @@ param(
     [switch]$Delete
 )
 $ErrorActionPreference = 'Stop'
-if ($Keep -lt 1) { throw "-Keep must be at least 1" }
+function Fail([string]$Message) { Write-Host "ERROR: $Message"; exit 1 }
+if ($Keep -lt 1) { Fail "-Keep must be at least 1" }
 $here = [IO.Path]::GetFullPath((Get-Location).Path).TrimEnd('\', '/')
 $tgt = [IO.Path]::GetFullPath($Target).TrimEnd('\', '/')
 if ($here.Equals($tgt, [StringComparison]::OrdinalIgnoreCase) -or $here.StartsWith($tgt + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-    throw "PowerShell is inside $Target. Run: cd C:\   then start this again."
+    Fail "PowerShell is inside $Target. Run: cd C:\   then start this again."
 }
 $parent = Split-Path $Target -Parent
 $leaf = Split-Path $Target -Leaf
