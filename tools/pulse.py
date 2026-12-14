@@ -441,7 +441,9 @@ def run(
             try:
                 copied = publish_feed(root, publish)
                 print(f"feed published: {len(copied)} file(s)")
-            except OSError as exc:
+            except (
+                Exception
+            ) as exc:  # the feed is extra: whatever goes wrong, the watch, mail and board are already done
                 print(f"feed not published: {type(exc).__name__}")
     print(f"pulse {now:%H:%M}: {worst}; {len(alerts)} open, {len(new)} new; mail: {result}; {push_note}")
     for a in alerts:

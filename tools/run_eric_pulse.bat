@@ -10,7 +10,9 @@ if not defined ERIC_MAIL_SETTINGS set ERIC_MAIL_SETTINGS=C:\ERIC_config\eric_mai
 if not defined ERIC_SHARE_FEED set ERIC_SHARE_FEED=\\10.2.10.25\shares\MY DR NOW Analytics\Amaan\ERIC\audit_feed
 if not exist sandbox\logs mkdir sandbox\logs
 set LOG=sandbox\logs\eric_pulse.log
-"%ERIC_PYTHON%" tools\pulse.py --publish "%ERIC_SHARE_FEED%" >> %LOG% 2>&1
+rem --publish-feed also copies the team feed (five named files and the static team page) to a "feed" folder inside the share folder.
+rem Optional: set ERIC_STORAGE_DIR (a system setting) to the storage monitor's folder of summary_<date>.eml files to show storage headroom.
+"%ERIC_PYTHON%" tools\pulse.py --publish "%ERIC_SHARE_FEED%" --publish-feed >> %LOG% 2>&1
 set ERIC_EXIT=%ERRORLEVEL%
 popd
 rem Exit 1 (problems open) is a normal result for the pulse; only 2 (could not run) is reported to Task Scheduler as a failure.
