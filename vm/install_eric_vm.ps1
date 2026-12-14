@@ -4,14 +4,18 @@ Install Eric on the VM in dry-run (mail mode "file": nothing is sent). Run in Wi
     powershell -ExecutionPolicy Bypass -File install_eric_vm.ps1 -Zip <path to eric_vm_YYYYMMDD.zip> -Sha256 <hash from the build>
 
 What it does, in order, and it stops at the first failure:
+  0. Pre-flight: refuses to run if PowerShell is inside -Target (the 12/10 failure: the folder cannot be renamed while it is in use),
+     if the zip or this script is inside -Target, if the zip is missing, or if Python is not found. -PreflightOnly stops here.
   1. Checks the zip's SHA-256 against -Sha256.
   2. Unpacks to -Target (default C:\ERIC) and checks every file against MANIFEST.sha256.
-  3. Runs the test suite with -Python (default python). Any failure stops the install.
+  3. Runs the test suite with -Python (default python). Any failure stops the install. Then a smoke test: two drills in the
+     sandbox (never the real Pulse folder) and the kill switch status. Any failure stops the install.
   4. Registers two tasks, "ERIC VM 0810" and "ERIC VM 1210", running tools\run_eric_vm.bat as -User (default LIVN\svc-vbmtasks),
      and "ERIC VM Pulse", running tools\run_eric_pulse.bat every 15 minutes (the ETL Pulse).
      Windows asks for that account's password; this script never stores or prints it.
-It never touches C:\ETL_PROJECT, the ETL, the gate, the night control or any database. Rollback: Unregister-ScheduledTask for the three
-tasks, then delete -Target.
+It never touches C:\ETL_PROJECT, the ETL, the gate, the night control or any database.
+Rollback: vm\rollback_eric_vm.ps1 (puts the newest C:\ERIC.before_* folder back; the tasks keep their registration).
+Old backups: vm\prune_eric_backups.ps1 lists them and deletes only with -Delete.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Zip,
@@ -19,9 +23,25 @@ param(
     [string]$Target = 'C:\ERIC',
     [string]$Python = 'python',
     [string]$User = 'LIVN\svc-vbmtasks',
-    [switch]$SkipTasks
+    [switch]$SkipTasks,
+    [switch]$PreflightOnly
 )
 $ErrorActionPreference = 'Stop'
+function Fail([string]$Message) { Write-Host "ERROR: $Message"; exit 1 }
+
+function Test-InsideFolder([string]$Path, [string]$Folder) {
+    $p = [IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+    $f = [IO.Path]::GetFullPath($Folder).TrimEnd('\', '/')
+    return ($p.Equals($f, [StringComparison]::OrdinalIgnoreCase) -or
+        $p.StartsWith($f + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase))
+}
+if (Test-InsideFolder (Get-Location).Path $Target) { Fail "PowerShell is inside $Target. Run: cd C:\   then start the installer again." }
+if (Test-InsideFolder $Zip $Target) { Fail "the zip is inside $Target. Move it to another folder first." }
+if ($PSScriptRoot -and (Test-InsideFolder $PSScriptRoot $Target)) { Fail "this script is inside $Target. Run a copy from another folder." }
+if (-not (Test-Path -LiteralPath $Zip)) { Fail "the zip was not found: $Zip" }
+if (-not (Get-Command $Python -ErrorAction SilentlyContinue)) { Fail "Python was not found: $Python" }
+Write-Host "0. pre-flight OK"
+if ($PreflightOnly) { return }
 
 $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $Zip).Hash.ToLower()
 if ($got -ne $Sha256.ToLower()) { throw "zip hash $got does not match the expected hash" }
@@ -56,6 +76,17 @@ $code = $p.ExitCode
 Get-Content -LiteralPath $err -Tail 3
 if ($code -ne 0) { throw "tests failed (exit $code); nothing registered" }
 Write-Host "3. tests passed"
+
+function Invoke-Smoke([string[]]$PyArgs, [string]$Label) {
+    $o = "$Target\sandbox\logs\smoke_out.txt"; $e = "$Target\sandbox\logs\smoke_err.txt"
+    $q = Start-Process -FilePath $Python -ArgumentList $PyArgs -WorkingDirectory $Target `
+        -RedirectStandardOutput $o -RedirectStandardError $e -NoNewWindow -Wait -PassThru
+    if ($q.ExitCode -gt 1) { throw "smoke test failed: $Label (exit $($q.ExitCode)); nothing registered" }
+}
+Invoke-Smoke @('tools\drill.py', '--scenario', 'all_ok') 'drill all_ok'
+Invoke-Smoke @('tools\drill.py', '--scenario', 'reload_certain') 'drill reload_certain'
+Invoke-Smoke @('tools\kill.py', 'status') 'kill switch status'
+Write-Host "3b. smoke test passed (two drills in the sandbox, kill switch readable)"
 
 if ($SkipTasks) { Write-Host "4. tasks not registered (-SkipTasks)"; return }
 $cred = Get-Credential -UserName $User -Message "Password for $User (used only by Task Scheduler)"
