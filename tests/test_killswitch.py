@@ -1,6 +1,7 @@
 """Kill switch: file or setting turns it on, guard raises, bad reasons refused, Control Room shows it, real state untouched."""
 
 import io
+import os
 import sys
 import shutil
 import tempfile
@@ -107,7 +108,10 @@ class KillSwitchTest(unittest.TestCase):
 
     def test_cli_on_status_off(self) -> None:
         buf = io.StringIO()
-        with redirect_stdout(buf):
+        # Clear the locations from the real shell so the note is judged on the test folder only.
+        with mock.patch.dict(os.environ), redirect_stdout(buf):
+            os.environ.pop("ERIC_MAIL_SETTINGS", None)
+            os.environ.pop("ERIC_STOP_FILE", None)
             self.assertEqual(kill.main(["on", "--reason", "demo test"], root=self.root), 0)
             self.assertEqual(kill.main(["status"], root=self.root), 1)
             self.assertEqual(kill.main(["off"], root=self.root), 0)
