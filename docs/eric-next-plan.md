@@ -148,3 +148,36 @@ None of these switches anything on. Each "still needs" item is a request or sign
 - Today's outcome draft (`tools/draft_outcome.py`, after the 12:10 run) and the 12:00 dead-man check are still due.
 
 Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibility. One PR per phase; Amaan merges.
+
+## 10. Progress (12/14, same day)
+
+| PR | What | Plan item |
+|---|---|---|
+| 84 | Kill switch (`ERIC_STOP` file, guard, `tools/kill.py`); this plan | P-0 |
+| 85 | Demo-mode actions: tracker drafts, would-reload with checks, would-have-done log | A, C (long-lead evidence starts) |
+| 86 | Ask ERIC (fixed read tools, facts and time shown, "not known") and the localhost website | A, B |
+| 87 | Heartbeat (independent freshness check), open-days counter, missing-outcomes list | P-0 |
+| 88 | Installer pre-flight, smoke test, one-command rollback, backup prune | P-0 |
+| 89 | Retry-budget check found in the ETL's code (6th reload pre-condition); demo script updated | A |
+| 90 | Weekly scorecard text and tool (one recipient, on request) | B |
+| 91 | Pipeline map and `table_info`; graded question set at 59 | B |
+| 92 | Stale-lock alert says what the run was doing | C (item 5) |
+| 93 | Drafts: privacy review Amendment 1 and the IT requests | gates |
+
+All merged by 12/14 with CI green; 598 tests. The next VM package is built from `main` after these merges.
+
+**Not done, and why**
+- Team website host, sign-in, read-only login, mail off basic-auth SMTP, model endpoint: need IT, the DBA and the privacy sign-off. Drafts are in `docs/it-requests-draft.md` and `docs/privacy-amendment-draft.md`.
+- The model that picks tools: not built. No model is called until the amendment is signed.
+- Real writes and reloads, and the tracker write itself: demo only. Level 2 is requested no earlier than 1/7/2027.
+- Outcomes for 12/08 to 12/14 and the laptop shadow data: a person must record them (`python tools\draft_outcome.py --missing`).
+
+## 11. The 12/15 install (Amaan runs it, on the VM)
+
+1. Copy `eric_vm_<date>.zip` to a folder outside `C:\ERIC` and note the SHA-256 printed by `python tools\make_vm_package.py`.
+2. `cd C:\` (never run from inside `C:\ERIC`).
+3. Pre-flight only: `powershell -ExecutionPolicy Bypass -File <folder>\install_eric_vm.ps1 -Zip <zip> -Sha256 <hash> -PreflightOnly`.
+4. Install: the same command without `-PreflightOnly`. It checks the hash and manifest, runs the full tests, runs the smoke test, and asks for the service-account password.
+5. Check: `Get-ScheduledTask 'ERIC VM*' | Get-ScheduledTaskInfo`, then wait for the next Pulse run and open the Control Room: "What ERIC would do (demo mode)" and "kill switch off" appear.
+6. Rollback if needed: `cd C:\` then `powershell -ExecutionPolicy Bypass -File <folder>\rollback_eric_vm.ps1 -DryRun`, then without `-DryRun`.
+7. Old backups after Friday 12/18: `prune_eric_backups.ps1` lists; add `-Delete -Keep 1` to remove.
