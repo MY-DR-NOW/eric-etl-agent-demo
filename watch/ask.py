@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 from datetime import date
 
 from watch import pipeline_map
+from watch import ask_model
 from watch import storage as storage_mod
 from watch.actions import table_of_key
 
@@ -48,6 +49,9 @@ class Context:
     lookup: Optional[Callable[[str], Mapping[str, Any]]] = None  # table -> what people recorded (pipeline_map.info)
     storage: Optional[Mapping[str, Any]] = (
         None  # the storage monitor's latest daily summary (watch/storage.py), if connected
+    )
+    picker: Optional[Callable[[str], Optional[str]]] = (
+        None  # optional model help (watch/ask_model.py); off unless all gates open
     )
 
 
@@ -109,7 +113,7 @@ _PATTERNS: Tuple[Tuple[str, str], ...] = (
 
 
 def choose(question: str, ctx: Context) -> Tuple[str, Optional[str]]:
-    """Pick one fixed tool. Rules only; this is the single place a model may be allowed to choose later."""
+    """Pick one fixed tool by rules. A model (watch/ask_model.py, off by default) is asked only when this returns "unknown"."""
     q = question.lower()
     table = _table_in(question, ctx)
     if table:
@@ -170,10 +174,25 @@ def _table(ctx: Context, table: str) -> Tuple[str, List[str], bool]:
 
 
 def answer(question: str, ctx: Context) -> Answer:
+    """Answer from ERIC's own check. A model (when allowed) only names a tool for a question the rules did not understand."""
+    q = clean(question)
+    if choose(q, ctx)[0] == "unknown" and ctx.picker is not None:
+        try:
+            label = ctx.picker(q)
+        except Exception:  # a model problem never breaks an answer
+            label = None
+        if label in ask_model.TOOLS:
+            a = _answer(question, ctx, forced=label)
+            a.source = (a.source + " (tool chosen by a model; the facts are ERIC's own)").strip()
+            return a
+    return _answer(question, ctx)
+
+
+def _answer(question: str, ctx: Context, forced: Optional[str] = None) -> Answer:
     q = clean(question)
     as_of = str(ctx.snap.get("now") or "")
     stamp = f"{_hm(as_of.replace('T', ' '))} MST" if as_of else ""
-    tool, table = choose(q, ctx)
+    tool, table = choose(q, ctx) if forced is None else (forced, None)
     source = "ERIC's latest check"
     if tool == "state":
         text, facts = _state(ctx)
