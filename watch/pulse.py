@@ -366,7 +366,35 @@ def check_loads(e: Dict[str, Any], lock: Dict[str, Any], now: datetime, r: Dict[
     return out
 
 
-def check_lock(lock: Dict[str, Any], now: datetime, r: Dict[str, Any]) -> List[Alert]:
+def lock_context(lock: Dict[str, Any], etl: Dict[str, Any], mt: Optional[datetime]) -> str:
+    """Names, times and counts that say what the run was doing when the lock stopped refreshing. Never log text."""
+    parts: List[str] = []
+    start = _ts(lock.get("started"))
+    if start:
+        parts.append(f"The run started at {start:%H:%M}.")
+    loaded = [(t, x) for x in etl.get("loaded") or [] for t in [_ts(x.get("ts"))] if t]
+    if start:
+        since = [(t, x) for t, x in loaded if t >= start]
+        parts.append(f"{len(since)} table(s) loaded since it started.")
+    before = [(t, x) for t, x in loaded if mt is None or t <= mt]
+    if before:
+        t, x = max(before, key=lambda p: p[0])
+        parts.append(f"The last table loaded before the lock stopped refreshing was {x.get('table')} at {t:%H:%M}.")
+    elif loaded:
+        parts.append("No table loaded before the lock stopped refreshing.")
+    failed = [x for x in etl.get("failed") or [] if _ts(x.get("ts")) and (not start or _ts(x.get("ts")) >= start)]  # type: ignore[operator]
+    if failed:
+        names = ", ".join(str(x.get("table")) for x in failed[:3])
+        parts.append(f"Failures since the start: {names}{' and more' if len(failed) > 3 else ''}.")
+    last = _ts(etl.get("last_line"))
+    if last:
+        parts.append(f"The last ETL log line was at {last:%H:%M}.")
+    return " ".join(parts)
+
+
+def check_lock(
+    lock: Dict[str, Any], now: datetime, r: Dict[str, Any], etl: Optional[Dict[str, Any]] = None
+) -> List[Alert]:
     if not lock.get("present"):
         return []
     out: List[Alert] = []
@@ -379,7 +407,8 @@ def check_lock(lock: Dict[str, Any], now: datetime, r: Dict[str, Any]) -> List[A
                 "LOCK",
                 "ETL lock is stale",
                 f"The lock ({lock.get('label')}) was last refreshed {_mins(now, mt)} min ago. "
-                "The run that holds it has probably stopped, and every other ETL run is blocked.",
+                "The run that holds it has probably stopped, and every other ETL run is blocked. "
+                + lock_context(lock, etl or {}, mt),
                 "Check whether the run is still alive before clearing the lock.",
             )
         )
@@ -580,7 +609,7 @@ def judge(
         + check_audit(snapshot.get("audit") or {}, sftp, now, r)
         + check_gate(snapshot.get("gate") or {}, now, r)
         + check_loads(etl, lock, now, r)
-        + check_lock(lock, now, r)
+        + check_lock(lock, now, r, etl)
         + check_schema(etl, now)
         + check_refresh(snapshot.get("poller") or {}, lock, known_failed, now, r)
         + check_format(etl, now, r)
