@@ -361,11 +361,11 @@ class Handler(BaseHTTPRequestHandler):
         return ("Done. " if res.ok else "Not done. ") + res.detail + "."
 
     def _act(self, verb: str) -> None:
-        if not self.approvals:
-            return self._send(404, "not found", "text/plain; charset=utf-8")
-        form = self._form()
+        form = self._form()  # read the body first, so a refusal is never a reset connection
         if form is None:
             return None
+        if not self.approvals:
+            return self._send(404, "not found", "text/plain; charset=utf-8")
         token = (form.get("token") or [""])[0]
         if not self._same_origin() or not hmac.compare_digest(token, self.token):
             return self._send(403, "refused: this form did not come from this page", "text/plain; charset=utf-8")

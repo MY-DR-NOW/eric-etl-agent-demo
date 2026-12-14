@@ -12,12 +12,15 @@ contents are never copied. Sources (each can be moved with an environment variab
   ERIC_SFTP_LOGS     the downloader's log folder on the share           today's runs: time, downloaded / failed / skipped, finished
 A source that cannot be read is marked "readable": false; Eric reports that as its own alert instead of guessing.
 
-Two optional inputs for the reload checks, both OFF unless a person sets them (new reads ship switched off):
+Optional inputs, all OFF unless a person sets them (new reads ship switched off):
   ERIC_READ_AUDIT_STAGES=1   also read the audit log's own lines (names, status words and sizes only) and list the tables whose latest
-                             copy today is complete and non-empty, as "audit_ready"
+                             copy today is complete and non-empty, as "audit_ready" (for the reload checks)
   ERIC_READ_CONN             a read-only connection text (kept in the machine's settings, never in a file here): one query lists the
                              attempt count of each FAILED file in the ETL's file registry, as "registry_attempts". Names and counts only.
-Either one failing leaves its key out; the snapshot is otherwise exactly as before.
+  ERIC_NIGHT_DIR             the folder holding the night control's state files (night_state.json, night_restore_state.json, and their
+                             _shadow twins). Read-only; gives "night": the night key, whether the list was switched, and the times the
+                             ETL restored or gave up. Names, times and flags only. For the Level 3 dry run.
+Any one failing leaves its key out; the snapshot is otherwise exactly as before.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import json
 import os
 import re
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -279,6 +282,49 @@ def read_registry_attempts(env: Dict[str, str], connect: Optional[Any] = None) -
         return None
 
 
+HHMM = re.compile(r"^\d{2}:\d{2}$")
+
+
+def _json_file(path: Path) -> Optional[Dict[str, Any]]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def read_night(folder: Path, now: datetime) -> Optional[Dict[str, Any]]:
+    """The night control's state for the night that ended this morning (a new night starts at 20:00). None = no state file readable."""
+    key = (now - timedelta(hours=20)).strftime("%Y-%m-%d")
+    out: Dict[str, Any] = {
+        "readable": True,
+        "key": key,
+        "switched": False,
+        "restored": "",
+        "gave_up": "",
+        "shadow": False,
+    }
+    seen = False
+    for shadow in (False, True):
+        sfx = "_shadow" if shadow else ""
+        state = _json_file(folder / f"night_state{sfx}.json")
+        if state is None:
+            continue
+        seen = True
+        entry = state.get(key)
+        if not (isinstance(entry, dict) and entry.get("switched")):
+            continue
+        out["switched"], out["shadow"] = True, shadow
+        done = _json_file(folder / f"night_restore_state{sfx}.json") or {}
+        mine = done.get(key)
+        if isinstance(mine, dict):
+            for field in ("restored", "gave_up"):
+                v = mine.get(field)
+                out[field] = v if isinstance(v, str) and HHMM.match(v) else ""
+        break
+    return out if seen else None
+
+
 def read_sftp(folder: Path, today: date) -> Dict[str, Any]:
     stamp = today.strftime("%Y%m%d")
     runs: List[Dict[str, Any]] = []
@@ -389,6 +435,10 @@ def collect(now: datetime, env: Optional[Dict[str, str]] = None) -> Dict[str, An
     attempts = read_registry_attempts(env)
     if attempts is not None:
         snap["registry_attempts"] = attempts
+    if env.get("ERIC_NIGHT_DIR", "").strip():
+        night = read_night(Path(env["ERIC_NIGHT_DIR"].strip()), now)
+        if night is not None:
+            snap["night"] = night
     return snap
 
 
