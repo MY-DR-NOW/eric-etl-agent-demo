@@ -4,9 +4,10 @@ import dataclasses
 import json
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -143,6 +144,64 @@ class AnswerTest(unittest.TestCase):
 
     def test_no_picker_by_default(self) -> None:
         self.assertIsNone(self.ctx.picker)  # the gate is closed in the test environment
+
+
+class PatientValuesTest(unittest.TestCase):
+    """Amaan's 12/14 decision: a BAA covers MAI Thinking 1, so patient values may reach it, but only behind a second switch and a saved line."""
+
+    QUESTION = "MRN 123456 status?"
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.plain = Path(self.tmp.name) / "plain.txt"
+        self.plain.write_text("APPROVED 2026-12-20\n", encoding="utf-8")
+        self.phi = Path(self.tmp.name) / "phi.txt"
+        self.phi.write_text("APPROVED 2026-12-20\nPHI: APPROVED BAA ref-0001\n", encoding="utf-8")
+        self.sent: List[bytes] = []
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def pick(self, env: Dict[str, str], approval: Path) -> Optional[str]:
+        def transport(url: str, headers: Dict[str, str], body: bytes, timeout: float) -> bytes:
+            self.sent.append(body)
+            return reply("state")
+
+        p = ask_model.load_picker({**ENV, **env}, transport, approval)
+        assert p is not None
+        return p(self.QUESTION)
+
+    def test_off_by_default_even_with_the_saved_line(self) -> None:
+        self.assertIsNone(self.pick({}, self.phi))
+        self.assertEqual(self.sent, [])
+
+    def test_the_switch_alone_is_not_enough(self) -> None:
+        self.assertIsNone(self.pick({"ERIC_ASK_MODEL_PHI": "on"}, self.plain))
+        self.assertEqual(self.sent, [])
+
+    def test_both_open_lets_the_question_through_and_nothing_else_changes(self) -> None:
+        self.assertEqual(self.pick({"ERIC_ASK_MODEL_PHI": "on"}, self.phi), "state")
+        body = self.sent[0].decode("utf-8")
+        self.assertIn(self.QUESTION, body)
+        self.assertNotIn(KEY, body)
+
+    def test_the_length_limit_stays_and_the_reference_is_required(self) -> None:
+        self.assertFalse(ask_model.safe_to_send("x" * 201, phi=True))
+        self.assertFalse(ask_model.safe_to_send("", phi=True))
+        self.assertTrue(ask_model.safe_to_send(self.QUESTION, phi=True))
+        self.assertFalse(ask_model.safe_to_send(self.QUESTION))
+        bare = Path(self.tmp.name) / "bare.txt"
+        bare.write_text("APPROVED\nPHI: APPROVED BAA\n", encoding="utf-8")  # no reference
+        self.assertFalse(ask_model.phi_approved(bare))
+        self.assertTrue(ask_model.phi_approved(self.phi))
+        self.assertFalse(ask_model.phi_approved(Path(self.tmp.name) / "none.txt"))
+
+    def test_the_website_counts_questions_by_tool_and_never_stores_the_text(self) -> None:
+        handler = web.Handler.__new__(web.Handler)
+        handler.root = Path(self.tmp.name)
+        handler._count(types.SimpleNamespace(tool="state", known=True))  # type: ignore[arg-type]
+        lines = (Path(self.tmp.name) / "sandbox" / "web" / "asked.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(sorted(json.loads(lines[0])), ["at", "known", "tool"])  # no field can hold the question
 
 
 if __name__ == "__main__":
