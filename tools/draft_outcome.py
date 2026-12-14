@@ -2,6 +2,7 @@
 
     python tools/draft_outcome.py                    # today
     python tools/draft_outcome.py --day 2026-11-24
+    python tools/draft_outcome.py --missing          # every day since the last recorded outcome that still has none
 
 Prints what Eric saw and one ready-to-run record_outcome command. Nothing is saved: you read it, change it if what really happened was
 different, and run it. Eric's own verdict is a starting point, not the truth, so a day Eric called quiet is drafted as "no problem"
@@ -13,7 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
@@ -62,11 +63,39 @@ def draft(rec: Optional[Dict[str, Any]], existing: Optional[Dict[str, Any]], day
     return f"{seen}\n{ask}\n{cmd}"
 
 
+def missing_days(directory: Path, today: date) -> Dict[str, str]:
+    """Days after the last recorded outcome, up to yesterday, with no outcome: day -> what to do next."""
+    recorded = outcomes.latest_by_day(directory / "outcomes.jsonl")
+    if not recorded:
+        return {}
+    day = date.fromisoformat(max(recorded)) + timedelta(days=1)
+    out: Dict[str, str] = {}
+    while day < today:
+        key = day.isoformat()
+        if key not in recorded:
+            has_record = latest_record(directory / "days.jsonl", key) is not None
+            out[key] = (
+                f"python tools\\draft_outcome.py --day {key}"
+                if has_record
+                else "no shadow record: Eric's day was not saved"
+            )
+        day += timedelta(days=1)
+    return out
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--day", default=date.today().isoformat())
     ap.add_argument("--dir", type=Path, default=ROOT / "sandbox" / "shadow")
+    ap.add_argument("--missing", action="store_true", help="list the days still without an outcome")
     args = ap.parse_args(argv)
+    if args.missing:
+        gaps = missing_days(args.dir, date.today())
+        if not gaps:
+            print("No missing outcomes.")
+        for key, what in gaps.items():
+            print(f"{key}: {what}")
+        return 0
     try:
         date.fromisoformat(args.day)
     except ValueError:

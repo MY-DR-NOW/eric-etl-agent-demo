@@ -11,7 +11,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
 RUNBOOK_FILE = Path(__file__).with_name("runbook.json")
 TEXT_FIELDS = ("why", "check", "fix", "owner")
@@ -111,6 +111,23 @@ def seen_before(
     return sorted(seen, reverse=True)[:limit]
 
 
+def open_days(key: str, history: Iterable[Mapping[str, Any]], today: str, max_days: int = 60) -> Tuple[int, str]:
+    """How many days in a row this problem has been open, counting today (it is open now), and the first of those days."""
+    want = normal_key(key)
+    days_with: Set[str] = set()
+    for row in history:
+        if any(normal_key(str(k)) == want for k in row.get("alerts") or []):
+            days_with.add(str(row.get("now", ""))[:10])
+    day = date.fromisoformat(today)
+    count, first = 1, today
+    for _ in range(max_days):
+        day -= timedelta(days=1)
+        if day.isoformat() not in days_with:
+            break
+        count, first = count + 1, day.isoformat()
+    return count, first
+
+
 def explain_all(
     runbook: Mapping[str, Any], alerts: Sequence[Any], history: Sequence[Mapping[str, Any]], today: str
 ) -> Dict[str, Dict[str, Any]]:
@@ -126,4 +143,7 @@ def explain_all(
             "tracker": list(e.tracker),
             "seen": seen_before(a.key, history, today),
         }
+        n, since = open_days(a.key, history, today)
+        out[a.key]["open_days"] = n
+        out[a.key]["since"] = since
     return out
