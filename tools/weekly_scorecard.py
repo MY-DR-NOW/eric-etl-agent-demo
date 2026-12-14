@@ -35,10 +35,12 @@ def _lines(path: Path) -> List[Dict[str, Any]]:
     return out
 
 
-def build(root: Path, today: date) -> "tuple[str, str]":
-    history = _lines(root / "sandbox" / "pulse" / "history.jsonl")
-    wdd = _lines(root / "sandbox" / "pulse" / "would_have_done.jsonl")
-    shadow_dir = root / "sandbox" / "shadow"
+def build(root: Path, today: date, feed: Optional[Path] = None) -> "tuple[str, str]":
+    """Read ERIC's files from <root>/sandbox, or from the team feed folder when feed is given (history, would-have-done, outcomes)."""
+    pulse_dir = feed if feed is not None else root / "sandbox" / "pulse"
+    shadow_dir = feed if feed is not None else root / "sandbox" / "shadow"
+    history = _lines(pulse_dir / "history.jsonl")
+    wdd = _lines(pulse_dir / "would_have_done.jsonl")
     recorded = outcomes.latest_by_day(shadow_dir / "outcomes.jsonl")
     missing = draft_outcome.missing_days(shadow_dir, today)
     return weekly.build(history, today, recorded, list(missing), wdd)
@@ -48,13 +50,14 @@ def main(argv: Optional[Sequence[str]] = None, root: Path = ROOT) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--to", help="deliver to this one address (otherwise nothing is mailed)")
     ap.add_argument("--day", default=date.today().isoformat(), help="the last day of the week (default today)")
+    ap.add_argument("--feed", type=Path, help="read the team feed folder instead of this computer's sandbox")
     args = ap.parse_args(argv)
     try:
         today = date.fromisoformat(args.day)
     except ValueError:
         print("day must look like 2026-12-18")
         return 2
-    subject, body = build(root, today)
+    subject, body = build(root, today, args.feed)
     print(subject + "\n\n" + body)
     if not args.to:
         return 0

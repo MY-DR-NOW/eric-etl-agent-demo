@@ -2,6 +2,7 @@
 
     python tools/web.py                       # http://127.0.0.1:8765  (reads sandbox/pulse)
     python tools/web.py --root <folder>       # read another ERIC folder, e.g. sandbox/drill for a practice run
+    python tools/web.py --feed <folder>       # read the team feed copies (the folder that pulse --publish-feed fills)
     python tools/web.py --ask "Is everything OK right now?"     # answer one question in the terminal and exit
 
 Pages: / (state, open items, the question box), /room (the Control Room), /health. No scripts, no outside requests, no cookies.
@@ -50,9 +51,12 @@ def _read_lines(path: Path) -> List[Dict[str, Any]]:
     return out
 
 
-def load_context(root: Path) -> Optional[ask.Context]:
-    """ERIC's latest check as a Context, or None when there is no check yet."""
-    out = root / "sandbox" / "pulse"
+def load_context(root: Path, feed: Optional[Path] = None) -> Optional[ask.Context]:
+    """ERIC's latest check as a Context, or None when there is no check yet.
+
+    Reads <root>/sandbox/pulse, or the team feed folder when feed is given (copies published by tools/pulse.py).
+    """
+    out = feed if feed is not None else root / "sandbox" / "pulse"
     latest = out / "latest.json"
     if not latest.exists():
         return None
@@ -153,6 +157,7 @@ input[type=text]{{width:70%;padding:7px;border:1px solid #8c959f;border-radius:6
 class Handler(BaseHTTPRequestHandler):
     root: Path = ROOT
     port: int = 0
+    feed: Optional[Path] = None
 
     def _host_ok(self) -> bool:
         host = (self.headers.get("Host") or "").strip().lower()
@@ -174,11 +179,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(400, "bad host", "text/plain; charset=utf-8")
         path = self.path.split("?")[0]
         if path == "/":
-            return self._send(200, page(load_context(self.root)))
+            return self._send(200, page(load_context(self.root, self.feed)))
         if path == "/health":
             return self._send(200, "ok", "text/plain; charset=utf-8")
         if path == "/room":
-            room = self.root / "sandbox" / "pulse" / "control_room.html"
+            room = (self.feed or self.root / "sandbox" / "pulse") / "control_room.html"
             if room.exists():
                 return self._send(200, room.read_text(encoding="utf-8"))
             return self._send(404, "No Control Room page yet.", "text/plain; charset=utf-8")
@@ -200,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(413, "question too long", "text/plain; charset=utf-8")
         form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
         question = (form.get("q") or [""])[0]
-        ctx = load_context(self.root)
+        ctx = load_context(self.root, self.feed)
         if ctx is None:
             return self._send(200, page(None))
         result = ask.answer(question, ctx)
@@ -226,13 +231,14 @@ class Handler(BaseHTTPRequestHandler):
         print(f"{self.command} {self.path.split('?')[0]}")
 
 
-def serve(root: Path, host: str, port: int) -> int:
+def serve(root: Path, host: str, port: int, feed: Optional[Path] = None) -> int:
     if host not in LOOPBACK:
         print(
             "refused: v0 listens on this computer only. The team host is set up with IT (see docs/eric-next-plan.md)."
         )
         return 2
     Handler.root = root
+    Handler.feed = feed
     server = HTTPServer((host, port), Handler)
     Handler.port = server.server_address[1]
     print(f"ERIC website on http://{host}:{Handler.port}  (Ctrl+C to stop)")
@@ -250,10 +256,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--root", type=Path, default=ROOT, help="the ERIC folder to read (default: this repo)")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--feed", type=Path, help="read the team feed folder (copies published by pulse --publish-feed)")
     ap.add_argument("--ask", help="answer one question in the terminal and exit")
     args = ap.parse_args(argv)
     if args.ask is not None:
-        ctx = load_context(args.root)
+        ctx = load_context(args.root, args.feed)
         if ctx is None:
             print("No check yet in this folder.")
             return 1
@@ -263,7 +270,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"  - {f}")
         print(f"source: {a.source}; as of {a.as_of or 'unknown'}" + ("" if a.known else "; not known"))
         return 0
-    return serve(args.root, args.host, args.port)
+    return serve(args.root, args.host, args.port, args.feed)
 
 
 if __name__ == "__main__":
