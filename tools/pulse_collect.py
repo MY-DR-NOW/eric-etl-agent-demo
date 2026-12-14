@@ -11,11 +11,19 @@ contents are never copied. Sources (each can be moved with an environment variab
   ERIC_AUDIT_LOG     C:\\ETL_PROJECT\\file_audit\\events.jsonl          last write time only
   ERIC_SFTP_LOGS     the downloader's log folder on the share           today's runs: time, downloaded / failed / skipped, finished
 A source that cannot be read is marked "readable": false; Eric reports that as its own alert instead of guessing.
+
+Two optional inputs for the reload checks, both OFF unless a person sets them (new reads ship switched off):
+  ERIC_READ_AUDIT_STAGES=1   also read the audit log's own lines (names, status words and sizes only) and list the tables whose latest
+                             copy today is complete and non-empty, as "audit_ready"
+  ERIC_READ_CONN             a read-only connection text (kept in the machine's settings, never in a file here): one query lists the
+                             attempt count of each FAILED file in the ETL's file registry, as "registry_attempts". Names and counts only.
+Either one failing leaves its key out; the snapshot is otherwise exactly as before.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import re
@@ -28,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools.extract_load_log import LIMIT, NAME  # noqa: E402
+from watch import events as events_mod  # noqa: E402
 
 DEFAULT_PATHS = {
     "ERIC_ETL_LOG": r"C:\ETL_PROJECT\logs\etl_log.csv",
@@ -226,6 +235,50 @@ def read_audit(path: Path) -> Dict[str, Any]:
         return {"readable": False}
 
 
+AUDIT_TAIL_BYTES = 8 * 1024 * 1024
+TABLE_NAME_OK = re.compile(r"^[A-Za-z0-9_]{1,128}$")
+REGISTRY_ATTEMPTS_SQL = (
+    "SELECT table_name, MAX(attempt_count) FROM dbo.ETL_FILE_REGISTRY WHERE status = 'FAILED' GROUP BY table_name"
+)
+
+
+def read_audit_ready(path: Path, today: date) -> Optional[List[str]]:
+    """Tables whose latest audit event today is a complete, non-empty copy (status DONE, size above zero). None = cannot tell."""
+    try:
+        lines = _tail_lines(path, AUDIT_TAIL_BYTES)
+    except OSError:
+        return None
+    latest: Dict[str, Any] = {}
+    for line in lines:
+        try:
+            ev = events_mod.parse_event(json.loads(line))
+        except (ValueError, events_mod._Refuse):
+            continue
+        if ev.ts.date() != today:
+            continue
+        prev = latest.get(ev.table)
+        if prev is None or ev.ts >= prev.ts:
+            latest[ev.table] = ev
+    return sorted(t for t, ev in latest.items() if ev.status == "DONE" and (ev.size_bytes or 0) > 0)
+
+
+def read_registry_attempts(env: Dict[str, str], connect: Optional[Any] = None) -> Optional[Dict[str, int]]:
+    """Attempt count per table that has a FAILED file in the ETL's registry. None = not connected or the read failed."""
+    text = env.get("ERIC_READ_CONN", "").strip()
+    if not text:
+        return None
+    try:
+        conn = connect(text) if connect is not None else importlib.import_module("pyodbc").connect(text, timeout=10)
+        try:
+            cur = conn.cursor()
+            cur.execute(REGISTRY_ATTEMPTS_SQL)
+            return {str(r[0]): int(r[1]) for r in cur.fetchall() if TABLE_NAME_OK.match(str(r[0]))}
+        finally:
+            conn.close()
+    except Exception:  # the text of a database error can hold a server name: say nothing, leave the key out
+        return None
+
+
 def read_sftp(folder: Path, today: date) -> Dict[str, Any]:
     stamp = today.strftime("%Y%m%d")
     runs: List[Dict[str, Any]] = []
@@ -329,6 +382,13 @@ def collect(now: datetime, env: Optional[Dict[str, str]] = None) -> Dict[str, An
     # Off unless both are set on the VM (approved 12/08). With them off, the snapshot is exactly as before.
     if env.get("ERIC_READ_HEADERS") == "1" and env.get("ERIC_INBOX_DIR"):
         snap["headers"] = read_headers(Path(env["ERIC_INBOX_DIR"]), today)
+    if env.get("ERIC_READ_AUDIT_STAGES") == "1":
+        ready = read_audit_ready(p["ERIC_AUDIT_LOG"], today)
+        if ready is not None:
+            snap["audit_ready"] = ready
+    attempts = read_registry_attempts(env)
+    if attempts is not None:
+        snap["registry_attempts"] = attempts
     return snap
 
 

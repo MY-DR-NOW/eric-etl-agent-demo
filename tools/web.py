@@ -4,29 +4,49 @@
     python tools/web.py --root <folder>       # read another ERIC folder, e.g. sandbox/drill for a practice run
     python tools/web.py --feed <folder>       # read the team feed copies (the folder that pulse --publish-feed fills)
     python tools/web.py --ask "Is everything OK right now?"     # answer one question in the terminal and exit
+    python tools/web.py --approvals           # also serve /approvals: named people approve what ERIC proposes (see below)
 
-Pages: / (state, open items, the question box), /room (the Control Room), /health. No scripts, no outside requests, no cookies.
-The server refuses to listen on anything but this computer, refuses any other Host header, and never stores a question's text
-(it counts questions by tool only), so a typed value can not end up in a file. It reads ERIC's own files and changes nothing.
+Pages: / (state, open items, the question box), /room (the Control Room), /health, and with --approvals, /approvals. No scripts, no
+outside requests, no cookies. The server refuses to listen on anything but this computer (the team host is the one exception, below),
+refuses any other Host header, and never stores a question's text (it counts questions by tool only), so a typed value can not end
+up in a file. Without --approvals it reads ERIC's own files and changes nothing.
+
+Approvals (off unless --approvals): the page shows each proposal with its checks and what could be undone. A person on the approvers
+list (`watch/identity.py`, kept outside the repo) can approve or reject it. The person is the signed-in user, never a typed name. On this
+computer the page opens only with the start-up key that is printed in the window that started the site (another user or program on the
+same machine does not have it). Every form carries that token and the request must come from this page. After the last needed approval ERIC carries the action out
+only if every gate in `watch/writes.py` is open (writes switch, written approval, connection, fresh re-check); otherwise it records
+the approval and says nothing was carried out. The kill switch stops all of it.
+
+Team host (set up with IT): listens beyond this computer only when ERIC_TEAM_HOST=on, ERIC_AUTH=proxy, ERIC_TRUSTED_PROXY (the
+proxy's address) and ERIC_TEAM_HOSTNAME are all set. Then every request must come from the trusted proxy address and carry the
+Host the proxy uses, and the sign-in name is read from the proxy's header. TLS is the proxy's job.
 """
 
 from __future__ import annotations
 
 import argparse
+import hmac
 import html
 import json
 import os
+import secrets
 import sys
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
-from urllib.parse import parse_qs
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools import pulse as run_pulse  # noqa: E402
+from tools import pulse_collect  # noqa: E402
+from watch import actions  # noqa: E402
+from watch import approval_queue  # noqa: E402
+from watch import identity  # noqa: E402
+from watch import killswitch  # noqa: E402
 from watch import ask  # noqa: E402
 from watch import ask_model  # noqa: E402
 from watch import forecast  # noqa: E402
@@ -34,6 +54,7 @@ from watch import pipeline_map  # noqa: E402
 from watch import pulse as rules  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
 from watch import storage as storage_mod  # noqa: E402
+from watch import writes  # noqa: E402
 
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 MAX_BODY = 2048
@@ -174,14 +195,190 @@ input[type=text]{{width:70%;padding:7px;border:1px solid #8c959f;border-radius:6
 </body></html>"""
 
 
+def approvals_page(
+    items: Sequence[approval_queue.Entry],
+    label: str,
+    gates: Sequence[str],
+    env_name: str,
+    token: str,
+    message: str = "",
+) -> str:
+    """The approvals page. Every value is escaped; only names, labels, times and fixed words are shown."""
+    state = ("Writes are OFF: " + "; ".join(gates)) if gates else f"Writes are ON for {env_name}"
+    who = (
+        f"You are signed in as {label}."
+        if label
+        else "You are not on the approvers list: you can look, you can not approve."
+    )
+    cards = []
+    for e in reversed(list(items)[-30:]):
+        have = ", ".join(e.approvals) or "none yet"
+        if e.action == "REGISTRY_RESET":
+            undo = writes.ROLLBACK
+            what = (
+                "Ask the ETL to retry one failed file (reset its registry row to PENDING). ERIC loads nothing itself."
+            )
+        else:
+            undo = (
+                "Nothing in any system changes. The drafted row is marked accepted; a person enters it in the tracker."
+            )
+            what = "Accept a drafted tracker row."
+        blockers = "" if e.certain else f"<div class='sub'>Not approvable yet: {_e('; '.join(e.blockers))}</div>"
+        form = ""
+        if label and e.status == approval_queue.PENDING and e.certain and label not in e.approvals:
+            hidden = f'<input type="hidden" name="id" value="{_e(e.id)}"><input type="hidden" name="token" value="{_e(token)}">'
+            form = (
+                f'<form method="post" action="/approve" class="q">{hidden}<button type="submit">Approve</button></form>'
+                f'<form method="post" action="/reject" class="q">{hidden}<button type="submit">Reject</button></form>'
+            )
+        cards.append(
+            '<div class="card">'
+            f"<h2>{_e(e.title)}</h2>"
+            f'<div class="sub">{_e(what)}</div>'
+            f"<div>Environment: <b>{_e(e.env)}</b> &middot; table: {_e(e.table or 'none')} &middot; status: <b>{_e(e.status)}</b>"
+            f" &middot; approvals: {_e(have)} (need {e.needed}) &middot; valid until {_e(e.expires.replace('T', ' '))}</div>"
+            f'<div class="sub">If it goes wrong: {_e(undo)}</div>{blockers}{form}</div>'
+        )
+    body = "".join(cards) or '<div class="card">Nothing is waiting for approval.</div>'
+    note = f'<div class="card answer"><b>{_e(message)}</b></div>' if message else ""
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ERIC approvals</title>
+<style>
+body{{font-family:Segoe UI,Arial,sans-serif;margin:20px 26px;color:#1f2328;background:#f6f8fa;max-width:960px}}
+h1{{margin:0 0 6px;font-size:26px}} h2{{font-size:16px;margin:0 0 6px}}
+.card{{background:#fff;border-radius:8px;padding:12px 14px;margin:10px 0;box-shadow:0 1px 3px rgba(0,0,0,.1)}}
+.sub{{color:#57606a;font-size:13px}} .answer{{border-left:6px solid #2b6cb0}}
+.q{{display:inline-block;margin:6px 6px 0 0}} button{{padding:6px 12px;border:1px solid #8c959f;border-radius:6px;background:#fff;cursor:pointer}}
+</style></head><body>
+<h1>ERIC approvals</h1>
+<div class="sub">{_e(state)}. {_e(who)} ERIC acts only on what is shown here, only after the approvals it needs, and the kill switch stops it.</div>
+{note}{body}
+<div class="sub"><a href="/">Back</a> &middot; Do not type patient information anywhere on this site.</div>
+</body></html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
     root: Path = ROOT
     port: int = 0
     feed: Optional[Path] = None
+    approvals: bool = False
+    team: bool = False
+    token: str = ""
+    approvers: Dict[str, str] = {}
 
     def _host_ok(self) -> bool:
         host = (self.headers.get("Host") or "").strip().lower()
+        if self.team:
+            return host == os.environ.get("ERIC_TEAM_HOSTNAME", "").strip().lower() and bool(host)
         return host in {f"{h}:{self.port}" for h in ("127.0.0.1", "localhost")} or host in {f"[::1]:{self.port}"}
+
+    def _peer_ok(self) -> bool:
+        """On the team host every request must come from the trusted proxy. Locally there is nothing to check."""
+        return (not self.team) or self.client_address[0] == os.environ.get("ERIC_TRUSTED_PROXY", "").strip()
+
+    def _who(self) -> identity.Who:
+        mode = "proxy" if self.team else identity.mode_of()
+        return identity.who(self.approvers, mode, self.client_address[0], dict(self.headers.items()))
+
+    def _key_ok(self) -> bool:
+        """On this computer /approvals opens only with the start-up key printed in the window that started the site."""
+        given = (parse_qs(urlsplit(self.path).query).get("key") or [""])[0]
+        return hmac.compare_digest(given, self.token)
+
+    def _same_origin(self) -> bool:
+        """A form post must come from this site's own page: a Host check alone does not stop another website posting here."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if origin:
+            return origin in (f"http://{host}", f"https://{host}")
+        ref = (self.headers.get("Referer") or "").strip().lower()
+        return bool(ref) and (ref.startswith(f"http://{host}/") or ref.startswith(f"https://{host}/"))
+
+    def _form(self) -> Optional[Dict[str, List[str]]]:
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0 or length > MAX_BODY:
+            if 0 < length <= 65536:  # read and drop a modest body so the sender sees the answer, not a reset
+                self.rfile.read(length)
+            self.close_connection = True
+            self._send(413, "question too long", "text/plain; charset=utf-8")
+            return None
+        return parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+
+    def _approvals_html(self, message: str = "") -> str:
+        now = datetime.now()
+        env_name = writes.target_env()
+        return approvals_page(
+            approval_queue.entries(self.root, now),
+            self._who().label,
+            writes.closed_gates(self.root, env_name, now),
+            env_name,
+            self.token,
+            message,
+        )
+
+    def _recheck(self, now: datetime) -> writes.Recheck:
+        """A re-check built from a fresh look at the ETL's files, taken only when a write is really about to happen."""
+
+        def run(entry: approval_queue.Entry, attempts: Mapping[str, int]) -> List[actions.Check]:
+            # On the ETL's own machine: look at its files now. Anywhere else: the share copy, which must be recent.
+            age: Optional[int] = None
+            if self.feed is not None:
+                try:
+                    snap = json.loads((self.feed / "latest.json").read_text(encoding="utf-8"))["snapshot"]
+                except (OSError, ValueError, KeyError):
+                    return [actions.Check("the check is available", actions.FAIL, "no readable check copy")]
+                age = writes.MAX_COPY_AGE_MINUTES
+            else:
+                snap = pulse_collect.collect(now)
+            ready = set(str(t) for t in snap["audit_ready"]) if isinstance(snap.get("audit_ready"), list) else None
+            done = writes.executed_tables(self.root, f"{now:%Y-%m-%d}")
+            return writes.recheck_from_snapshot(snap, now, ready, done, None, age)(entry, attempts)
+
+        return run
+
+    def _after_approval(self, pid: str, label: str, now: datetime) -> str:
+        e = approval_queue.get(self.root, pid, now)
+        if e is None or e.status != approval_queue.APPROVED:
+            return "Approval recorded. More approvals are needed before ERIC can act."
+        if e.action == "OPEN_TRACKER_ROW":
+            try:
+                changed = actions.accept_draft(self.root, e.key, label, now)
+            except killswitch.KillSwitchOn:
+                return "Approval recorded. The kill switch is on, so nothing was carried out."
+            approval_queue.finish(
+                self.root, pid, changed, "draft marked accepted" if changed else "no draft row found", now
+            )
+            return "Draft marked accepted. Enter it in the tracker." if changed else "No draft row was found for it."
+        try:
+            res = writes.execute(self.root, pid, now, self._recheck(now))
+        except killswitch.KillSwitchOn:
+            return "Approval recorded. The kill switch is on, so nothing was carried out."
+        if res.status == "closed":
+            return "Approval recorded. Nothing was carried out because: " + res.detail + "."
+        return ("Done. " if res.ok else "Not done. ") + res.detail + "."
+
+    def _act(self, verb: str) -> None:
+        if not self.approvals:
+            return self._send(404, "not found", "text/plain; charset=utf-8")
+        form = self._form()
+        if form is None:
+            return None
+        token = (form.get("token") or [""])[0]
+        if not self._same_origin() or not hmac.compare_digest(token, self.token):
+            return self._send(403, "refused: this form did not come from this page", "text/plain; charset=utf-8")
+        label = self._who().label
+        pid = (form.get("id") or [""])[0]
+        now = datetime.now()
+        if verb == "approve":
+            ok, msg = approval_queue.approve(self.root, pid, label, now)
+            if ok:
+                msg = self._after_approval(pid, label, now)
+        else:
+            ok, msg = approval_queue.reject(self.root, pid, label, now)
+        return self._send(200, self._approvals_html(msg[:1].upper() + msg[1:] + ("" if msg.endswith(".") else ".")))
 
     def _send(self, code: int, body: str, ctype: str = "text/html; charset=utf-8") -> None:
         data = body.encode("utf-8")
@@ -197,7 +394,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         if not self._host_ok():
             return self._send(400, "bad host", "text/plain; charset=utf-8")
+        if not self._peer_ok():
+            return self._send(403, "refused", "text/plain; charset=utf-8")
         path = self.path.split("?")[0]
+        if path == "/approvals" and self.approvals:
+            if not self.team and not self._key_ok():
+                return self._send(
+                    403, "open the address printed in the window that started ERIC", "text/plain; charset=utf-8"
+                )
+            return self._send(200, self._approvals_html())
         if path == "/":
             return self._send(200, page(load_context(self.root, self.feed)))
         if path == "/health":
@@ -212,18 +417,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         if not self._host_ok():
             return self._send(400, "bad host", "text/plain; charset=utf-8")
-        if self.path.split("?")[0] != "/ask":
+        if not self._peer_ok():
+            return self._send(403, "refused", "text/plain; charset=utf-8")
+        route = self.path.split("?")[0]
+        if route in ("/approve", "/reject"):
+            return self._act(route[1:])
+        if route != "/ask":
             return self._send(404, "not found", "text/plain; charset=utf-8")
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = -1
-        if length < 0 or length > MAX_BODY:
-            if 0 < length <= 65536:  # read and drop a modest body so the sender sees the answer, not a reset
-                self.rfile.read(length)
-            self.close_connection = True
-            return self._send(413, "question too long", "text/plain; charset=utf-8")
-        form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+        form = self._form()
+        if form is None:
+            return None
         question = (form.get("q") or [""])[0]
         ctx = load_context(self.root, self.feed)
         if ctx is None:
@@ -251,17 +454,37 @@ class Handler(BaseHTTPRequestHandler):
         print(f"{self.command} {self.path.split('?')[0]}")
 
 
-def serve(root: Path, host: str, port: int, feed: Optional[Path] = None) -> int:
-    if host not in LOOPBACK:
+def team_host_ready(env: Mapping[str, str]) -> bool:
+    """True only when every setting the team host needs is present. Anything missing keeps the site on this computer."""
+    return (
+        env.get("ERIC_TEAM_HOST", "").strip().lower() == "on"
+        and env.get("ERIC_AUTH", "").strip().lower() == "proxy"
+        and bool(env.get("ERIC_TRUSTED_PROXY", "").strip())
+        and bool(env.get("ERIC_TEAM_HOSTNAME", "").strip())
+    )
+
+
+def serve(root: Path, host: str, port: int, feed: Optional[Path] = None, approvals: bool = False) -> int:
+    team = host not in LOOPBACK
+    if team and not team_host_ready(os.environ):
         print(
-            "refused: v0 listens on this computer only. The team host is set up with IT (see docs/eric-next-plan.md)."
+            "refused: this site listens on this computer only. The team host needs ERIC_TEAM_HOST=on, ERIC_AUTH=proxy, "
+            "ERIC_TRUSTED_PROXY and ERIC_TEAM_HOSTNAME (set up with IT, see docs/eric-next-plan.md)."
         )
         return 2
     Handler.root = root
     Handler.feed = feed
+    Handler.approvals = approvals
+    Handler.team = team
+    Handler.token = secrets.token_urlsafe(16)  # a new one each time the site starts
+    Handler.approvers = identity.approvers_from_env()
     server = HTTPServer((host, port), Handler)
     Handler.port = server.server_address[1]
     print(f"ERIC website on http://{host}:{Handler.port}  (Ctrl+C to stop)")
+    if approvals and not team:
+        print(
+            f"Approvals page (keep this address to yourself): http://{host}:{Handler.port}/approvals?key={Handler.token}"
+        )
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -278,6 +501,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--feed", type=Path, help="read the team feed folder (copies published by pulse --publish-feed)")
     ap.add_argument("--ask", help="answer one question in the terminal and exit")
+    ap.add_argument(
+        "--approvals", action="store_true", help="also serve /approvals (named people approve what ERIC proposes)"
+    )
     args = ap.parse_args(argv)
     if args.ask is not None:
         ctx = load_context(args.root, args.feed)
@@ -290,7 +516,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"  - {f}")
         print(f"source: {a.source}; as of {a.as_of or 'unknown'}" + ("" if a.known else "; not known"))
         return 0
-    return serve(args.root, args.host, args.port, args.feed)
+    return serve(args.root, args.host, args.port, args.feed, args.approvals)
 
 
 if __name__ == "__main__":

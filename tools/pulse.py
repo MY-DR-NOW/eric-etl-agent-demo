@@ -30,9 +30,11 @@ from watch import mailer  # noqa: E402
 from watch import pulse as rules  # noqa: E402
 from watch import forecast  # noqa: E402
 from watch import actions as actions_mod  # noqa: E402
+from watch import approval_queue  # noqa: E402
 from watch import killswitch  # noqa: E402
 from watch import push as push_mod  # noqa: E402
 from watch import storage as storage_mod  # noqa: E402
+from watch import writes as writes_mod  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
 
 RULES_FILE = ROOT / "watch" / "pulse_rules.json"
@@ -333,9 +335,12 @@ def run(
             attempts={str(k): int(v) for k, v in snap["registry_attempts"].items()}
             if isinstance(snap.get("registry_attempts"), dict)
             else None,
-            reloaded_today=actions_mod.reloaded_today_from_log(out, str(snap["now"])[:10]),
+            reloaded_today=actions_mod.reloaded_today_from_log(out, str(snap["now"])[:10])
+            | writes_mod.executed_tables(root, str(snap["now"])[:10]),
         )
         actions_mod.record(out, proposals, now)
+        env_name = approval_queue.DEMO if drill else writes_mod.target_env()  # a drill never targets a real environment
+        approval_queue.sync(root, proposals, env_name, now)  # queued for a person; nothing is carried out here
     except Exception as exc:
         print(f"actions not planned: {type(exc).__name__}")
     mailed: Dict[str, str] = dict(state.get("mailed", {}))

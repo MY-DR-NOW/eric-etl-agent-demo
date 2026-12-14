@@ -98,5 +98,37 @@ class DrillTest(unittest.TestCase):
         self.assertEqual(drill.main(["--scenario", "no_such_thing"]), 2)
 
 
+class DrillApprovalsTest(unittest.TestCase):
+    """The drill queues its proposals for the approvals page, always as DEMO, and starts the queue empty each time."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name) / "sandbox" / "drill"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def run_one(self, name: str) -> None:
+        drill.run_drill(name, self.root, TODAY, lambda smtp, to, text: None)
+
+    def test_a_drill_queues_demo_proposals_even_if_the_machine_targets_prod(self) -> None:
+        import os
+        from datetime import datetime
+        from unittest import mock
+
+        from watch import approval_queue
+
+        with mock.patch.dict(os.environ, {"ERIC_TARGET_ENV": "PROD"}):
+            self.run_one("reload_certain")
+            self.run_one("reload_certain")  # a second run clears the first one's queue
+        now = datetime(2026, 12, 10, 13, 0)
+        found = approval_queue.entries(self.root, now)
+        self.assertEqual(sorted(e.action for e in found), ["OPEN_TRACKER_ROW", "REGISTRY_RESET"])
+        self.assertEqual({e.env for e in found}, {approval_queue.DEMO})
+        reload_entry = [e for e in found if e.action == "REGISTRY_RESET"][0]
+        self.assertTrue(reload_entry.certain)
+        self.assertEqual(reload_entry.status, approval_queue.PENDING)
+
+
 if __name__ == "__main__":
     unittest.main()
