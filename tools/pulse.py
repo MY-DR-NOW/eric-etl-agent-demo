@@ -28,6 +28,7 @@ from tools import pulse_collect  # noqa: E402
 from watch import mailer  # noqa: E402
 from watch import pulse as rules  # noqa: E402
 from watch import forecast  # noqa: E402
+from watch import actions as actions_mod  # noqa: E402
 from watch import killswitch  # noqa: E402
 from watch import push as push_mod  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
@@ -284,6 +285,19 @@ def run(
         print(f"runbook not used: {type(exc).__name__}")
         book = {"alerts": {}, "causes": {}}
     notes = runbook_mod.explain_all(book, alerts, prior_history, str(snap["now"])[:10])
+    proposals: List[Any] = []
+    try:  # demo mode: what ERIC would do. Nothing is carried out; a failure here never stops the watch.
+        proposals = actions_mod.plan(
+            snap,
+            alerts,
+            now,
+            notes,
+            audit_ready=set(str(t) for t in snap["audit_ready"]) if isinstance(snap.get("audit_ready"), list) else None,
+            reloaded_today=actions_mod.reloaded_today_from_log(out, str(snap["now"])[:10]),
+        )
+        actions_mod.record(out, proposals, now)
+    except Exception as exc:
+        print(f"actions not planned: {type(exc).__name__}")
     mailed: Dict[str, str] = dict(state.get("mailed", {}))
     previous: Dict[str, str] = dict(state.get("open", {}))
     new = [a for a in alerts if a.key not in mailed and rules.mail_now(a, now, overrides)]
@@ -374,6 +388,7 @@ def run(
             outcome_days=_outcome_days(root),
             eta=forecast.eta_line(prior_history, now.date(), forecast.marks(snap)),
             kill_on=killswitch.is_stopped(root),
+            proposals=proposals,
         )
         (out / "control_room.html").write_text(room, encoding="utf-8")
     except Exception as exc:

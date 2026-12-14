@@ -153,6 +153,27 @@ def _reasoning(alerts: Sequence[Any], notes: Mapping[str, Mapping[str, Any]], ru
     return "".join(cards)
 
 
+def _would_do(proposals: Sequence[Any]) -> str:
+    if not proposals:
+        return '<div class="calm">Nothing to propose.</div>'
+    rows = []
+    for p in proposals:
+        checks = "".join(
+            f"<li>{_e(c.name)}: <b>{_e(c.status)}</b>{(' (' + _e(c.detail) + ')') if c.detail else ''}</li>"
+            for c in p.checks
+        )
+        rows.append(
+            '<div class="reason">'
+            f"<div><b>{_e(p.title)}</b> &middot; {_e(p.status)}</div>"
+            + (f"<ul>{checks}</ul>" if checks else "")
+            + "</div>"
+        )
+    return (
+        '<div class="sub">Demo mode: ERIC only says what it would do. Nothing is carried out, and a person approves anything real.</div>'
+        + "".join(rows)
+    )
+
+
 def build(
     snap: Mapping[str, Any],
     alerts: Sequence[Any],
@@ -167,6 +188,7 @@ def build(
     outcome_days: Optional[int] = None,
     eta: str = "",
     kill_on: bool = False,
+    proposals: Sequence[Any] = (),
 ) -> str:
     now = datetime.fromisoformat(str(snap["now"]))
     today = now.date().isoformat()
@@ -239,6 +261,8 @@ h2{{font-size:16px;margin:18px 0 6px}}
 <div class="panel">{_timeline(today_rows, now)}</div>
 <h2>ERIC's reasoning on open items</h2>
 {_reasoning(alerts, notes, rules)}
+<h2>What ERIC would do (demo mode)</h2>
+{_would_do(proposals)}
 <h2>Last 14 days (worst state per day)</h2>
 <div class="panel">{_strip(history, today)}</div>
 <h2>Track record</h2>
