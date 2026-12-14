@@ -50,3 +50,7 @@ Use the live Control Room on the share, then the drill. Nothing in the demo touc
   through the read-only login that is not set up. In the drill both are seeded.
 - **The website and Ask ERIC run on the laptop only.** The team site needs a host and sign-in from IT. Say so.
 - **Thursday's sign-off** is still the Level 1 decision. This demo is a Level 1 demo, not a request for more power.
+- **What comes next, said plainly.** The Level 1 window is two weeks (12/10 to 12/23). Level 2 is requested Thu 12/24 and is meant to be
+  working by 12/30 if it is signed; Level 3 by the end of January. The end goal is that named people approve, in the website, a reset
+  of one failed file in STG and then PROD, and ERIC carries it out and logs it. That path is built and switched off: it needs the write
+  login, a DEV rehearsal, a written approval per action and environment, and two approvers for PROD. Nothing is carried out in this demo.

@@ -24,8 +24,23 @@ Success: the login reads the listed views and a test shows denied reads on every
 Needed by: [12/24]. Owner: [DBA]. Gate: Privacy/Security Officer and Vaibhavi sign Amendment 1 first.
 
 ## 4. A model endpoint (after the privacy amendment is signed)
-Purpose: let a language model pick which fixed read tool answers a question and phrase the result. Only metadata is sent (names,
-times, counts, statuses). Please confirm: outbound permission from the web host (not the VM) to [model endpoint], whether MAI
-Thinking 1 is approved for this use and where that written approval is kept, and what logging the endpoint keeps.
+Purpose: let a language model pick which fixed read tool answers a question and phrase the result. By default only metadata is sent
+(names, times, counts, statuses). Amaan's position (12/14) is that a BAA covers MAI Thinking 1, so patient values may be sent to it
+later, behind a separate switch. Please confirm: outbound permission from the web host (not the VM) to [model endpoint], that MAI
+Thinking 1 is approved for this use, the BAA reference [BAA reference] and its scope, where that written approval is kept, the
+endpoint's request format (the wire format is not verified), and what logging the endpoint keeps.
 Success: written approval saved in `docs/`; ERIC logs each call by hash and length only.
 Needed by: [before any model call]. Owner: [IT and privacy].
+
+## 5. A narrow write login for ERIC, DEV first, then PROD (after the privacy amendment is signed)
+Purpose: after a named person approves in the ERIC website, ERIC resets one failed file in the ETL's file registry so the ETL
+retries it on its own next run (the ETL's own documented manual retry). [Amaan: confirm with the ETL owner first whether this is
+wanted for files that still have retries left, or only for files at the retry limit that the ETL now skips for good; the scope below
+holds either way.] Scope, deny by default: SELECT on the registry table, and
+UPDATE only on its status, attempt count and error message columns. No other table, no delete, no insert, no DDL, no patient
+tables. A separate login per environment: DEV for the rehearsal, [STG if it has a registry], PROD only after a clean week below it. The connection text is kept in the
+host's environment, never in a file in the repository.
+Success: a test with the login shows the reset works on one test row in DEV, and that an update of any other column or table is
+denied. The DBA can revoke it at any time; ERIC's kill switch also stops it.
+Needed by: [DEV 1/4], [PROD 1/19]. Owner: [DBA]. Gate: Amendment 1 signed; DEV rehearsal signed (`docs/dev-rehearsal.md`);
+written approval per action and environment saved in `docs/`.
