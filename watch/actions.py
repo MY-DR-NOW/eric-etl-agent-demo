@@ -14,8 +14,9 @@ Two actions, both proposals only:
     must be inside the table's usual band; otherwise stop and alert (written in the proposal, not run here).
 
 Rules that do not change:
-  * There is no executor. `carry_out()` calls the kill switch guard first, then refuses: real actions are switched on one at a
-    time, after written approval, in a later change.
+  * There is no executor in this module (no database, process or file-moving code at all). `carry_out()` calls the kill switch
+    guard first, then refuses. A real write lives in `watch/writes.py`, behind its own gates: the writes switch, a written approval
+    line per action and environment, enough named approvers in `watch/approval_queue.py`, and a fresh re-check of the pre-conditions.
   * Only names, times, counts and fixed words are used. Text found in a log or alert is data, never an instruction.
   * Output goes to ERIC's own folder: `would_have_done.jsonl` (the long-lead evidence for Level 3) and `tracker_queue.csv`.
 """
@@ -242,7 +243,35 @@ def record(out_dir: Path, proposals: Sequence[Proposal], now: datetime) -> int:
     return written
 
 
+def accept_draft(root: Path, key: str, label: str, now: datetime, env: Optional[Mapping[str, str]] = None) -> bool:
+    """Mark the drafted tracker row for this alert key as accepted by an approver. Returns True if a draft row was changed.
+
+    Kill switch first (raises `KillSwitchOn`). This only edits ERIC's own queue file. A person still enters the row in the tracker:
+    the standard library can not write xlsx.
+    """
+    killswitch.guard(root, env)
+    queue = root / "sandbox" / "pulse" / QUEUE_NAME
+    if not queue.exists():
+        return False
+    with open(str(queue), encoding="utf-8", newline="") as fh:
+        rows = list(csv.reader(fh))
+    if not rows or "key" not in rows[0] or "status" not in rows[0]:
+        return False
+    k, s = rows[0].index("key"), rows[0].index("status")
+    changed = False
+    for r in rows[1:]:
+        if len(r) > max(k, s) and r[k] == key and r[s] == "draft":
+            r[s] = f"accepted by {label} {now:%Y-%m-%d}"
+            changed = True
+    if changed:
+        tmp = queue.with_name(queue.name + ".tmp")
+        with open(str(tmp), "w", encoding="utf-8", newline="") as fh:
+            csv.writer(fh).writerows(rows)
+        tmp.replace(queue)
+    return changed
+
+
 def carry_out(root: Path, proposal: Proposal, env: Optional[Mapping[str, str]] = None) -> None:
-    """The only door to a real action. Kill switch first; then refuse, because no executor exists yet."""
+    """Kill switch first; then refuse. Demo proposals are never carried out from here (see `watch/writes.py` for real writes)."""
     killswitch.guard(root, env)
     raise ActionsNotEnabled(f"{proposal.action} is not enabled: real actions need a written approval per action")
