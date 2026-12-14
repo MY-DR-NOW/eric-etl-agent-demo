@@ -130,6 +130,15 @@ def _strip(history: Sequence[Mapping[str, Any]], today: str) -> str:
     return "".join(out)
 
 
+def _age(n: Mapping[str, Any]) -> str:
+    days = int(n.get("open_days") or 1)
+    if days < 2:
+        return "<b>Open:</b> since today"
+    since = str(n.get("since", ""))[5:].replace("-", "/")
+    word = f"Open for {days} days in a row (since {_e(since)})"
+    return f'<b style="color:#c62828">{word}: a person should settle this</b>' if days >= 3 else f"<b>{word}</b>"
+
+
 def _reasoning(alerts: Sequence[Any], notes: Mapping[str, Mapping[str, Any]], rules: Mapping[str, Any]) -> str:
     if not alerts:
         return '<div class="calm">Nothing open. ERIC has no reason to act.</div>'
@@ -148,6 +157,7 @@ def _reasoning(alerts: Sequence[Any], notes: Mapping[str, Mapping[str, Any]], ru
             f"<div><b>Check:</b> {_e(n.get('check', ''))}</div>"
             f"<div><b>Fix:</b> {_e(n.get('fix', a.todo))}</div>"
             f"<div><b>Seen before:</b> {_e(seen)} &middot; <b>Tracker:</b> {_e(tracker)}</div>"
+            f"<div>{_age(n)}</div>"
             "</div>"
         )
     return "".join(cards)
