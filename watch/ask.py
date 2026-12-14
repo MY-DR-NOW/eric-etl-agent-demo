@@ -157,7 +157,7 @@ def _table(ctx: Context, table: str) -> Tuple[str, List[str], bool]:
     if loaded:
         return f"{table} loaded today.", facts, True
     return (
-        f"No LOADED or FAILED line for {table} in the log so far today. That can mean it is not due yet.",
+        f"No LOADED or FAILED line for {table} in the part of the ETL log ERIC reads (its latest 16 MB) so far today. That can mean it is not due yet.",
         facts,
         True,
     )

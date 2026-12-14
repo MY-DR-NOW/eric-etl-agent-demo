@@ -4,8 +4,9 @@
     python tools/kill.py on --reason "checking a failed load"
     python tools/kill.py off
 
-On: ERIC watches and tells but does not act (every action calls the guard first). The switch is the file ERIC_STOP in the
-ERIC folder, or the path in the setting ERIC_STOP_FILE; the setting ERIC_KILL=1 also turns it on.
+On: ERIC watches and tells but does not act (every action calls the guard first). The switch is the file ERIC_STOP in
+the folder of the mail settings (ERIC_MAIL_SETTINGS, outside the install), or at ERIC_STOP_FILE, or in the ERIC folder; the setting
+ERIC_KILL=1 also turns it on. Fail safe: if the file's state cannot be read, the switch counts as on.
 """
 
 from __future__ import annotations
@@ -32,6 +33,11 @@ def main(argv: Optional[Sequence[str]] = None, root: Path = ROOT) -> int:
             print(killswitch.status_line(root))
         else:
             print(killswitch.set_stopped(root, args.command == "on", args.reason))
+            if args.command == "on" and not killswitch.survives_reinstall(root):
+                print(
+                    "note: the stop file is inside the ERIC folder, so a reinstall or rollback removes it. "
+                    "Set ERIC_MAIL_SETTINGS (or ERIC_STOP_FILE) first to keep it outside."
+                )
     except (ValueError, OSError) as exc:
         print(f"not changed: {type(exc).__name__}")
         return 2

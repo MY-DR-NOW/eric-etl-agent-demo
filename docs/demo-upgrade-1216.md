@@ -45,7 +45,8 @@ Use the live Control Room on the share, then the drill. Nothing in the demo touc
   measured yet.
 - **What ERIC never does today:** change the ETL, read patient values, clear the lock, rerun a load, or act on text in files and logs.
   The reload and the tracker row are shown in demo mode only. Nothing is carried out.
-- **Why ERIC is not "certain" on the live VM:** one check needs the ETL's attempt count (it retries a failed file up to 3 times,
-  then skips it for good), which ERIC can only see through the read-only login that is not set up yet. In the drill it is seeded.
+- **Why ERIC is not "certain" on the live VM:** two checks have no input there yet: the file audit's per-table "complete" stage,
+  and the ETL's attempt count (it retries a failed file up to 3 times by default, then skips it for good), which ERIC can only see
+  through the read-only login that is not set up. In the drill both are seeded.
 - **The website and Ask ERIC run on the laptop only.** The team site needs a host and sign-in from IT. Say so.
 - **Thursday's sign-off** is still the Level 1 decision. This demo is a Level 1 demo, not a request for more power.

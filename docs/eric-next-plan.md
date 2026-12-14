@@ -79,7 +79,7 @@ No row-level views. No PHI tables. Read-only login; ERIC never holds a write log
 
 **Write actions.** Each action states the reason, the change, the rollback, the approver and the log entry.
 - **Tracker row.** The tracker is an xlsx on the share that people keep open, and IDs are assigned by hand. The standard library cannot write xlsx. Options in section 7: a drafted-row queue that a person accepts (recommended first), or a reviewed library, which breaks the standard-library rule.
-- **Reload a failed table.** Found in the ETL's code (read-only, 12/14): the ETL keeps a status and an attempt count per file in its
+- **Reload a failed table.** Read from the ETL's code on 12/14 (read-only; the retry limit is a config value, default 3, so confirm it with the ETL owner): the ETL keeps a status and an attempt count per file in its
   file registry, retries a failed file on its next run, and permanently skips it after 3 attempts. A manual retry is a status reset
   to PENDING in that registry (a PROD write). So ERIC's "reload" is a request for that reset, never a second load running beside the
   ETL. Pre-conditions, all required; otherwise ERIC proposes and waits:
@@ -89,6 +89,8 @@ No row-level views. No PHI tables. Read-only login; ERIC never holds a write log
   - at most one reload per table per day;
   - the ETL's own retry has not already rerun it;
   - a retry is left (attempt count below 3). This needs the read-only login; until then it is "unknown" and ERIC is never certain.
+  On the live VM two checks are "unknown" today: the file audit's per-table "complete" stage (nothing supplies it yet) and the
+  attempt count (needs the login). So ERIC cannot be certain on the VM until both inputs exist. The drill seeds both.
   Post-check: the row count is inside the table's usual band; if not, stop and alert. Demo shows "would reload" with these checks run for real.
 - **Log write.** ERIC's own decision log by default. The ETL's run log needs the ETL owner's approval.
 
@@ -153,7 +155,7 @@ Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibi
 
 | PR | What | Plan item |
 |---|---|---|
-| 84 | Kill switch (`ERIC_STOP` file, guard, `tools/kill.py`); this plan | P-0 |
+| 84 | Kill switch (`ERIC_STOP` file, guard, `tools/kill.py`; stop file kept next to the mail settings, outside the install, and an unreadable state counts as on, fixed in PR 94); this plan | P-0 |
 | 85 | Demo-mode actions: tracker drafts, would-reload with checks, would-have-done log | A, C (long-lead evidence starts) |
 | 86 | Ask ERIC (fixed read tools, facts and time shown, "not known") and the localhost website | A, B |
 | 87 | Heartbeat (independent freshness check), open-days counter, missing-outcomes list | P-0 |
@@ -167,6 +169,9 @@ Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibi
 All merged by 12/14 with CI green; 598 tests. The next VM package is built from `main` after these merges.
 
 **Not done, and why**
+- Ask ERIC answers only from the folder it is pointed at (the drill, or a local ERIC folder). To answer from live data it needs `latest.json` published to the share feed and a feed option in `tools/web.py`: not built; decide whether it goes in the 12/15 install.
+- The heartbeat has no scheduled task, and on a laptop the mail is in file mode, so it tells nobody yet.
+- The 59 graded questions are a regression set on fixtures, tuned to the current output. They are not evidence of live accuracy.
 - Team website host, sign-in, read-only login, mail off basic-auth SMTP, model endpoint: need IT, the DBA and the privacy sign-off. Drafts are in `docs/it-requests-draft.md` and `docs/privacy-amendment-draft.md`.
 - The model that picks tools: not built. No model is called until the amendment is signed.
 - Real writes and reloads, and the tracker write itself: demo only. Level 2 is requested no earlier than 1/7/2027.
@@ -174,10 +179,16 @@ All merged by 12/14 with CI green; 598 tests. The next VM package is built from 
 
 ## 11. The 12/15 install (Amaan runs it, on the VM)
 
+0. **Trial install first.** The suite now starts a localhost web server and runs PowerShell, which are not yet proven on the VM's Windows
+   and Python. Install to a scratch folder with no tasks and no effect on `C:\ERIC`: the same command as step 4 plus
+   `-Target C:\ERIC_trial -SkipTasks`. If any test fails, stop and send the output; do not install over `C:\ERIC`. Delete `C:\ERIC_trial` after.
 1. Copy `eric_vm_<date>.zip` to a folder outside `C:\ERIC` and note the SHA-256 printed by `python tools\make_vm_package.py`.
 2. `cd C:\` (never run from inside `C:\ERIC`).
 3. Pre-flight only: `powershell -ExecutionPolicy Bypass -File <folder>\install_eric_vm.ps1 -Zip <zip> -Sha256 <hash> -PreflightOnly`.
 4. Install: the same command without `-PreflightOnly`. It checks the hash and manifest, runs the full tests, runs the smoke test, and asks for the service-account password.
+   Kill switch location: before relying on it, run `$env:ERIC_MAIL_SETTINGS = "C:\ERIC_config\eric_mail.json"` then
+   `python tools\kill.py on --reason "test"` and `... off`. The stop file is then written next to the mail settings, outside
+   `C:\ERIC`, so a reinstall or rollback does not remove it (the tool tells you if it is inside).
 5. Check: `Get-ScheduledTask 'ERIC VM*' | Get-ScheduledTaskInfo`, then wait for the next Pulse run and open the Control Room: "What ERIC would do (demo mode)" and "kill switch off" appear.
 6. Rollback if needed: `cd C:\` then `powershell -ExecutionPolicy Bypass -File <folder>\rollback_eric_vm.ps1 -DryRun`, then without `-DryRun`.
 7. Old backups after Friday 12/18: `prune_eric_backups.ps1` lists; add `-Delete -Keep 1` to remove.

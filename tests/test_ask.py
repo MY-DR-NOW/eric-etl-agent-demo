@@ -109,13 +109,17 @@ class WebTest(unittest.TestCase):
         cls.server.server_close()
         cls.tmp.cleanup()
 
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({})
+    )  # a system proxy must never see these requests
+
     def get(self, path: str, headers: Optional[Dict[str, str]] = None) -> Any:
         req = urllib.request.Request(self.base + path, headers=headers or {})
-        return urllib.request.urlopen(req, timeout=5)
+        return self.opener.open(req, timeout=5)
 
     def post(self, path: str, body: bytes, headers: Optional[Dict[str, str]] = None) -> Any:
         req = urllib.request.Request(self.base + path, data=body, headers=headers or {}, method="POST")
-        return urllib.request.urlopen(req, timeout=5)
+        return self.opener.open(req, timeout=5)
 
     def test_home_page_is_safe(self) -> None:
         r = self.get("/")
