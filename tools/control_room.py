@@ -166,6 +166,7 @@ def build(
     push_on: bool = False,
     outcome_days: Optional[int] = None,
     eta: str = "",
+    kill_on: bool = False,
 ) -> str:
     now = datetime.fromisoformat(str(snap["now"]))
     today = now.date().isoformat()
@@ -198,6 +199,7 @@ def build(
         f" &middot; next check in 15 min"
         f" &middot; mail {'on' if mail_on else 'off'}"
         f" &middot; phone push {'on' if push_on else 'off'}"
+        f" &middot; kill switch {'ON (watch-only)' if kill_on else 'off'}"
     )
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="300">

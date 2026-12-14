@@ -28,6 +28,7 @@ from tools import pulse_collect  # noqa: E402
 from watch import mailer  # noqa: E402
 from watch import pulse as rules  # noqa: E402
 from watch import forecast  # noqa: E402
+from watch import killswitch  # noqa: E402
 from watch import push as push_mod  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
 
@@ -372,6 +373,7 @@ def run(
             push_on=push_sender is not None,
             outcome_days=_outcome_days(root),
             eta=forecast.eta_line(prior_history, now.date(), forecast.marks(snap)),
+            kill_on=killswitch.is_stopped(root),
         )
         (out / "control_room.html").write_text(room, encoding="utf-8")
     except Exception as exc:
