@@ -32,10 +32,15 @@ def limit_snap(**changes: Any) -> Dict[str, Any]:
     return s
 
 
-def propose(s: Dict[str, Any], audit_ready: Optional[Set[str]] = None, reloaded: Optional[Set[str]] = None) -> Any:
+def propose(
+    s: Dict[str, Any],
+    audit_ready: Optional[Set[str]] = None,
+    reloaded: Optional[Set[str]] = None,
+    attempts: Optional[Dict[str, int]] = {TABLE: 1},  # noqa: B006 - read only
+) -> Any:
     alerts = rules.judge(s, [], {})
     now = datetime.fromisoformat(s["now"])
-    return actions.plan(s, alerts, now, audit_ready=audit_ready, reloaded_today=reloaded)
+    return actions.plan(s, alerts, now, audit_ready=audit_ready, reloaded_today=reloaded, attempts=attempts)
 
 
 def hand_alert() -> Any:
@@ -57,7 +62,7 @@ class PlanTest(unittest.TestCase):
         p = reload_of(propose(limit_snap(), audit_ready={TABLE}))
         self.assertTrue(p.certain)
         self.assertEqual(p.status, "would reload (demo)")
-        self.assertEqual(len(p.checks), 5)
+        self.assertEqual(len(p.checks), 6)
 
     def test_unknown_audit_is_not_certain(self) -> None:
         p = reload_of(propose(limit_snap()))
@@ -82,6 +87,16 @@ class PlanTest(unittest.TestCase):
         s2 = limit_snap(lock={"present": True, "readable": True})
         self.assertEqual(failed(reload_of(propose(s2, audit_ready={TABLE}))), {"no other load running"})
 
+    def test_unknown_or_used_up_retries_are_not_certain(self) -> None:
+        p = reload_of(propose(limit_snap(), audit_ready={TABLE}, attempts=None))
+        self.assertEqual(failed(p), {"a retry is left"})
+        self.assertFalse(p.certain)
+        p = reload_of(propose(limit_snap(), audit_ready={TABLE}, attempts={TABLE: actions.MAX_RETRIES}))
+        self.assertEqual(failed(p), {"a retry is left"})
+        self.assertIn("3 of 3 used", [c.detail for c in p.checks if c.name == "a retry is left"][0])
+        p = reload_of(propose(limit_snap(), audit_ready={TABLE}, attempts={TABLE: 2}))
+        self.assertTrue(p.certain)
+
     def test_second_reload_in_a_day_is_not_certain(self) -> None:
         p = reload_of(propose(limit_snap(), audit_ready={TABLE}, reloaded={TABLE}))
         self.assertEqual(failed(p), {"at most one reload per table per day"})
@@ -91,13 +106,17 @@ class PlanTest(unittest.TestCase):
         s["etl"]["loaded"].append(
             {"table": TABLE, "ts": "2026-12-03 08:21:00", "src": 5, "stg": 5, "final": 5, "bad": 0}
         )
-        props = actions.plan(s, [hand_alert()], datetime.fromisoformat(s["now"]), audit_ready={TABLE})
+        props = actions.plan(
+            s, [hand_alert()], datetime.fromisoformat(s["now"]), audit_ready={TABLE}, attempts={TABLE: 1}
+        )
         self.assertEqual(failed(reload_of(props)), {"not already reloaded since the failure"})
 
     def test_unreadable_log_is_not_certain(self) -> None:
         s = limit_snap()
         s["etl"]["readable"] = False
-        props = actions.plan(s, [hand_alert()], datetime.fromisoformat(s["now"]), audit_ready={TABLE})
+        props = actions.plan(
+            s, [hand_alert()], datetime.fromisoformat(s["now"]), audit_ready={TABLE}, attempts={TABLE: 1}
+        )
         p = reload_of(props)
         self.assertFalse(p.certain)
         self.assertIn("unknown", {c.status for c in p.checks})

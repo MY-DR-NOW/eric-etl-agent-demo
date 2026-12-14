@@ -1,4 +1,4 @@
-# ERIC demo, Wed 12/16 (8 minutes)
+# ERIC demo, Wed 12/16 (about 10 minutes)
 
 Use the live Control Room on the share, then the drill. Nothing in the demo touches the ETL. Counts, times and table names only.
 
@@ -9,6 +9,10 @@ Use the live Control Room on the share, then the drill. Nothing in the demo touc
 - [ ] Phone push: on or off, as decided. If on, test with `python tools\drill.py --scenario lock_stale --push`.
 - [ ] Column check: on or off, as decided (`ERIC_READ_HEADERS` and `ERIC_INBOX_DIR` on the VM).
 - [ ] Drill rehearsal once: `python tools\drill.py --scenario request_limit --open`.
+- [ ] On the laptop (not the VM): the website for step 6, `python tools\web.py --root sandbox\drill`, after running
+      `python tools\drill.py --scenario reload_certain`. Open http://127.0.0.1:8765 and click each question once.
+- [ ] Kill switch rehearsal: `python tools\kill.py on --reason "demo"`, see "kill switch ON (watch-only)" on the next page, then
+      `python tools\kill.py off`.
 
 ## Script
 
@@ -23,7 +27,13 @@ Use the live Control Room on the share, then the drill. Nothing in the demo touc
    Say: "This is a practice alert in a separate folder. Nothing real was touched."
 4. **Early warning (1 min).** Show the drill `morning_late`: "Nothing by 08:20. Usual first table load 07:32, late after 07:34." (Read the numbers off the page; these are the drill's seeded history, so the live page will show its own.)
    Say: "It warns before the morning is late, not after."
-5. **Track record and what's next (2 min).** Point at the tiles (checks run, alerts raised, mails sent, days with checks) and the
+5. **What ERIC would do, and the kill switch (2 min).** Run `python tools\drill.py --scenario reload_certain --open`. Under "What ERIC
+   would do (demo mode)": "would reload (demo)" with six checks passed, and a drafted tracker row. Say: "Nothing is carried out.
+   Real reloads need a written approval per action, and one stop file drops ERIC to watch-only." Show the kill switch line in the header.
+6. **Ask ERIC (1 min), on the laptop.** In the website: "Is everything OK right now?", "Did table MDN__DEMO_LIMIT load today?",
+   "How many days of storage space are left?" The last one answers "not known" on purpose. Say: "Every answer shows its facts and
+   their time. If ERIC does not know, it says so. No model is called yet."
+7. **Track record and what's next (2 min).** Point at the tiles (checks run, alerts raised, mails sent, days with checks) and the
    14-day strip. Then the next steps (weekly backlog, `docs/eric-weekly-backlog.md`).
 
 ## Be ready for
@@ -33,5 +43,9 @@ Use the live Control Room on the share, then the drill. Nothing in the demo touc
   these tables. Not fixed in the demo; a decision for Amaan and the feed owner.
 - **Morning ETA:** the early warning covers the first download and the first table load. The full morning-set finish time is not
   measured yet.
-- **What ERIC never does:** change the ETL, read patient values, clear the lock, rerun a load, or act on text in files and logs.
+- **What ERIC never does today:** change the ETL, read patient values, clear the lock, rerun a load, or act on text in files and logs.
+  The reload and the tracker row are shown in demo mode only. Nothing is carried out.
+- **Why ERIC is not "certain" on the live VM:** one check needs the ETL's attempt count (it retries a failed file up to 3 times,
+  then skips it for good), which ERIC can only see through the read-only login that is not set up yet. In the drill it is seeded.
+- **The website and Ask ERIC run on the laptop only.** The team site needs a host and sign-in from IT. Say so.
 - **Thursday's sign-off** is still the Level 1 decision. This demo is a Level 1 demo, not a request for more power.

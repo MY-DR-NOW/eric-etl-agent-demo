@@ -68,6 +68,9 @@
    "WAIT": 40
   }
  },
+ "registry_attempts": {
+  "MDN__DEMO_LIMIT": 1
+ },
  "sftp": {
   "readable": true,
   "runs_today": [
