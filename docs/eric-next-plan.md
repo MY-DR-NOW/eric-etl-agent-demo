@@ -143,13 +143,14 @@ None of these switches anything on. Each "still needs" item is a request or sign
 
 ## 9. Next steps
 
-- Today: write the Phase A changes on this branch; run the gates; no PR until Amaan says so.
-- Tue 12/15 15:00: the one VM install (Amaan runs; rollback ready). Demo script updated to match.
-- Wed 12/16: rehearse the demo with the drill in demo mode.
-- Start the would-have-done log now; its two weeks are the long-lead evidence.
-- Today's outcome draft (`tools/draft_outcome.py`, after the 12:10 run) and the 12:00 dead-man check are still due.
+Updated 12/14 evening.
+- Done 12/14: the installer ran on the VM (trial, then real). Three tasks registered; the 11:17 Pulse ran with result 0.
+- Open today: Control Room check after the 11:32 Pulse; 12:00 dead-man check; 12:10 run, then today's outcome draft (`tools/draft_outcome.py`).
+- Open this week (Amaan): send the IT requests and Privacy Amendment 1; Vaibhavi to confirm as PROD-write approver; ETL owner to confirm the retry limit; record outcomes for 12/08 to 12/14.
+- Wed 12/16: demo, rehearsed with the drill in demo mode.
+- Phase B needs the approved team host (IT). Phase C needs the read-only login (IT and DBA). Phase D is not before 1/7/2027.
 
-Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibility. One PR per phase; Amaan merges.
+Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibility. One PR per change; Amaan merges.
 
 ## 10. Progress (12/14, same day)
 
@@ -166,7 +167,17 @@ Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibi
 | 92 | Stale-lock alert says what the run was doing | C (item 5) |
 | 93 | Drafts: privacy review Amendment 1 and the IT requests | gates |
 
-All merged by 12/14 with CI green; 598 tests. The next VM package is built from `main` after these merges.
+PR 95 fixes the kill-switch CLI test so it passes when the shell sets the mail settings (it failed on the VM). All merged by 12/14 with CI green; 600 tests. The next VM package is built from `main` after these merges.
+
+**Status by phase (12/14 evening)**
+
+| Phase | Built | Open |
+|---|---|---|
+| P-0 Safety | Kill switch (84, 94, 95), heartbeat (87), outcome draft and missing list (87), installer and rollback (88), retry logic read (85, 89), age counter (87) | Heartbeat not scheduled (laptop file mode); scorecard inputs not moved to the share; mail move (IT); outcomes 12/08 to 12/14 (a person) |
+| A Demo | Control Room, would-do panel, drill reload_certain, Ask ERIC on the laptop (86), demo script (89, 94); VM install done 12/14 (planned 12/15) | Rehearsal 12/16 morning |
+| B Team web and chat | Localhost website and fixed-tool chat (86), 59-question graded set (91), weekly scorecard tool (90), pipeline map skeleton (91) | Team host and sign-in (IT); static share fallback; pipeline map content (owner, windows, dependents) from SOPs; scheduled Friday mail |
+| C Read access and dry runs | Would-have-done log (85), stale-lock context (92) | Read-only login (IT, DBA); DEV rehearsal of reload and tracker write; storage headroom card |
+| D Acting (gated) | Nothing | Gated: not before 1/7/2027 |
 
 **Not done, and why**
 - Ask ERIC answers only from the folder it is pointed at (the drill, or a local ERIC folder). To answer from live data it needs `latest.json` published to the share feed and a feed option in `tools/web.py`: not built; decide whether it goes in the 12/15 install.
