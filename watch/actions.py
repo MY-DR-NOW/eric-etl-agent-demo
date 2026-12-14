@@ -60,9 +60,12 @@ class Proposal:
     row: Dict[str, str] = field(default_factory=dict)  # a drafted tracker row, for OPEN_TRACKER_ROW
 
 
-def _table_of(key: str) -> str:
+TABLE_KEYED = ("LOAD_FAILED", "COLUMNS")  # alert keys of the form PREFIX:<table>:<date>; other keys hold dates or times
+
+
+def table_of_key(key: str) -> str:
     parts = key.split(":")
-    return parts[1] if len(parts) > 2 else ""
+    return parts[1] if parts[0] in TABLE_KEYED and len(parts) > 2 else ""
 
 
 def _reload_checks(
@@ -122,7 +125,7 @@ def plan(
     done = reloaded_today or set()
     for a in alerts:
         prefix = a.key.split(":")[0]
-        table = _table_of(a.key)
+        table = table_of_key(a.key)
         if prefix == "LOAD_FAILED" and table:
             checks = _reload_checks(snap, a, table, now, audit_ready, done)
             certain = all(c.status == PASS for c in checks)
