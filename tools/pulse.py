@@ -249,6 +249,37 @@ def mail_body(
     return "\n".join(lines) + "\n"
 
 
+FEED_FILES = {
+    "latest.json": ("pulse", "latest.json"),
+    "history.jsonl": ("pulse", "history.jsonl"),
+    "would_have_done.jsonl": ("pulse", "would_have_done.jsonl"),
+    "control_room.html": ("pulse", "control_room.html"),
+    "outcomes.jsonl": ("shadow", "outcomes.jsonl"),
+}
+
+
+def publish_feed(root: Path, publish: Path) -> List[str]:
+    """Copy ERIC's team feed into publish/feed (copies only; ERIC's own files are not changed).
+
+    Names are fixed and listed in FEED_FILES. Shadow day records are not copied. Also writes team.html, the static team page
+    (five fixed questions, answered from the same check, no model).
+    """
+    feed = publish / "feed"
+    feed.mkdir(parents=True, exist_ok=True)
+    copied: List[str] = []
+    for name, (folder, src_name) in FEED_FILES.items():
+        src = root / "sandbox" / folder / src_name
+        if src.exists():
+            shutil.copyfile(str(src), str(feed / name))
+            copied.append(name)
+    from tools import team_page  # lazy: team_page imports the web tool, which imports this module
+
+    ctx = team_page.load(root)
+    (feed / "team.html").write_text(team_page.page(ctx), encoding="utf-8")
+    copied.append("team.html")
+    return copied
+
+
 def run(
     root: Path,
     snap: Dict[str, Any],
@@ -257,6 +288,7 @@ def run(
     publish: Optional[Path] = None,
     drill: bool = False,
     push_sender: Optional[Callable[[str, str, str], Tuple[bool, str]]] = None,
+    publish_feed_on: bool = False,
 ) -> int:
     out = root / "sandbox" / "pulse"
     out.mkdir(parents=True, exist_ok=True)
@@ -403,6 +435,14 @@ def run(
                 shutil.copyfile(str(out / "control_room.html"), str(publish / "eric_control_room.html"))
         except OSError as exc:
             print(f"board not published: {type(exc).__name__}")
+        if (
+            publish_feed_on
+        ):  # off unless asked: copies of ERIC's own files for the team page, the web tool and the scorecard
+            try:
+                copied = publish_feed(root, publish)
+                print(f"feed published: {len(copied)} file(s)")
+            except OSError as exc:
+                print(f"feed not published: {type(exc).__name__}")
     print(f"pulse {now:%H:%M}: {worst}; {len(alerts)} open, {len(new)} new; mail: {result}; {push_note}")
     for a in alerts:
         print(f"  {a.level:8} {a.process:7} {a.title}")
@@ -413,7 +453,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--snapshot", type=Path, help="judge this saved snapshot instead of collecting")
     ap.add_argument("--publish", type=Path, help="folder to copy board.html into (as eric_board.html)")
+    ap.add_argument(
+        "--publish-feed", action="store_true", help="also copy the team feed into <publish>/feed (needs --publish)"
+    )
     args = ap.parse_args(argv)
+    if args.publish_feed and args.publish is None:
+        print("--publish-feed needs --publish")
+        return 2
     try:
         settings = mailer.load_settings()
     except ValueError as exc:
@@ -429,7 +475,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except (OSError, ValueError) as exc:
         print(f"push not set up: {type(exc).__name__}")  # alerts still mail and show on the board
         push_sender = None
-    return run(ROOT, snap, settings, mailer.smtp_transport, args.publish, push_sender=push_sender)
+    return run(
+        ROOT,
+        snap,
+        settings,
+        mailer.smtp_transport,
+        args.publish,
+        push_sender=push_sender,
+        publish_feed_on=args.publish_feed,
+    )
 
 
 if __name__ == "__main__":
