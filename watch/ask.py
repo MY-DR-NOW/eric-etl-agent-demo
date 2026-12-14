@@ -14,8 +14,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from watch import pipeline_map
 from watch.actions import table_of_key
 
 MAX_QUESTION = 200
@@ -23,6 +24,7 @@ QUESTIONS: Tuple[str, ...] = (
     "Is everything OK right now?",
     "Did the morning set load today?",
     "Did table MDN__DEMO_LIMIT load today?",
+    "What do you know about table MDN__DepartmentDim?",
     "What would ERIC do about the open problems?",
     "How many days of storage space are left?",
     "When was the last check?",
@@ -40,6 +42,7 @@ class Context:
     notes: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     proposals: Sequence[Mapping[str, Any]] = field(default_factory=list)
     eta: str = ""
+    lookup: Optional[Callable[[str], Mapping[str, Any]]] = None  # table -> what people recorded (pipeline_map.info)
 
 
 @dataclass
@@ -104,7 +107,11 @@ def choose(question: str, ctx: Context) -> Tuple[str, Optional[str]]:
     q = question.lower()
     table = _table_in(question, ctx)
     if table:
-        return "table", table
+        return (
+            "table_info"
+            if re.search(r"\b(know|about|owners?|owns|expected|empty|small|depends?|reports?|usual)\b", q)
+            else "table"
+        ), table
     for tool, pattern in _PATTERNS:
         if re.search(pattern, q):
             return tool, None
@@ -168,6 +175,27 @@ def answer(question: str, ctx: Context) -> Answer:
     if tool == "table" and table:
         text, facts, known = _table(ctx, table)
         return Answer(q, tool, known, text, facts, source + ", the ETL load list", stamp)
+    if tool == "table_info" and table:
+        try:
+            k = ctx.lookup(table) if ctx.lookup is not None else None
+        except (OSError, ValueError):  # a bad map file: say not known, do not guess
+            k = None
+        facts = pipeline_map.describe(k) if k is not None else []
+        recorded = bool(k and k.get("recorded"))
+        text = (
+            f"What people have recorded about {table}:"
+            if recorded
+            else f"Nothing is recorded about {table} in the pipeline map or the schedule regimes."
+        )
+        return Answer(
+            q,
+            tool,
+            recorded,
+            text,
+            facts if recorded else [],
+            "pipeline_map.json and regimes.json (written by people)",
+            stamp,
+        )
     if tool == "morning":
         gate = ctx.facts.get("GATE", "")
         text = f"Morning gate: {gate}." if gate else "The morning gate state is not known."

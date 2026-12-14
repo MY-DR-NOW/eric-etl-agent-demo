@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT))
 from tools import pulse as run_pulse  # noqa: E402
 from watch import ask  # noqa: E402
 from watch import forecast  # noqa: E402
+from watch import pipeline_map  # noqa: E402
 from watch import pulse as rules  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
 
@@ -77,7 +78,16 @@ def load_context(root: Path) -> Optional[ask.Context]:
         eta = forecast.eta_line(history, datetime.fromisoformat(str(snap["now"])).date(), forecast.marks(snap))
     except (ValueError, KeyError):
         eta = ""
-    return ask.Context(snap, data.get("status") or {}, alerts, run_pulse.facts(snap), notes, list(state.values()), eta)
+    return ask.Context(
+        snap,
+        data.get("status") or {},
+        alerts,
+        run_pulse.facts(snap),
+        notes,
+        list(state.values()),
+        eta,
+        pipeline_map.info,
+    )
 
 
 def _e(text: Any) -> str:

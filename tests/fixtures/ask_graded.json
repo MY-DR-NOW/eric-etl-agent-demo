@@ -315,5 +315,337 @@
    "I can answer these questions"
   ],
   "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "What do you know about table MDN__DepartmentDim?",
+  "tool": "table_info",
+  "known": true,
+  "contains": [
+   "Arrives empty by design",
+   "tables empty by design",
+   "since 2026-11-25",
+   "Owner: not recorded"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Is MDN__DepartmentDim expected to be empty?",
+  "tool": "table_info",
+  "known": true,
+  "contains": [
+   "Arrives empty by design"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Is table MDN__CLARITY_EPM expected empty?",
+  "tool": "table_info",
+  "known": true,
+  "contains": [
+   "Arrives empty by design"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Who owns MDN__ProviderDim?",
+  "tool": "table_info",
+  "known": true,
+  "contains": [
+   "Small by design on: mon",
+   "Owner: not recorded"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "What do you know about table MDN__NOT_A_TABLE?",
+  "tool": "table_info",
+  "known": false,
+  "contains": [
+   "Nothing is recorded"
+  ],
+  "not_contains": [
+   "Arrives empty"
+  ]
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "What is the usual size of MDN__DEMO_LIMIT?",
+  "tool": "table_info",
+  "known": false,
+  "contains": [
+   "Nothing is recorded"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "which reports depend on MDN__DEMO_LIMIT",
+  "tool": "table_info",
+  "known": false,
+  "contains": [
+   "Nothing is recorded"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Is anything wrong?",
+  "tool": "state",
+  "known": true,
+  "contains": [
+   "Overall: Act now"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Are there open alerts right now?",
+  "tool": "state",
+  "known": true,
+  "contains": [
+   "Overall: Act now"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Give me the current status",
+  "tool": "state",
+  "known": true,
+  "contains": [
+   "Overall: Act now"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Are we OK?",
+  "tool": "state",
+  "known": true,
+  "contains": [
+   "Overall: Act now"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Is everything fine?",
+  "tool": "state",
+  "known": true,
+  "contains": [
+   "Nothing is open"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Any problems at all?",
+  "tool": "state",
+  "known": true,
+  "contains": [
+   "Nothing is open"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "stale_lock",
+  "question": "Any open problems?",
+  "tool": "state",
+  "known": true,
+  "contains": [
+   "lock is stale"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "bad_rows",
+  "question": "Are there alerts?",
+  "tool": "state",
+  "known": true,
+  "contains": [
+   "Every row flagged bad"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Has the morning set loaded?",
+  "tool": "morning",
+  "known": true,
+  "contains": [
+   "morning set loaded"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Is the gate done?",
+  "tool": "morning",
+  "known": true,
+  "contains": [
+   "Morning gate"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Did the 30 tables load this morning?",
+  "tool": "morning",
+  "known": true,
+  "contains": [
+   "Morning gate"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Did MDN__DEMO_01 load?",
+  "tool": "table",
+  "known": true,
+  "contains": [
+   "loaded today",
+   "LOADED at 07:31"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Did MDN__DEMO_02 load today?",
+  "tool": "table",
+  "known": true,
+  "contains": [
+   "loaded today",
+   "08:32"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Did MDN__DEMO_00 load today?",
+  "tool": "table",
+  "known": true,
+  "contains": [
+   "loaded today"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "What would ERIC propose?",
+  "tool": "would_do",
+  "known": true,
+  "contains": [
+   "RELOAD_TABLE"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Will ERIC reload anything?",
+  "tool": "would_do",
+  "known": true,
+  "contains": [
+   "would reload (demo)"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "bad_rows",
+  "question": "Would ERIC reload anything?",
+  "tool": "would_do",
+  "known": true,
+  "contains": [
+   "CRITICAL problems"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "stale_lock",
+  "question": "What actions would ERIC take?",
+  "tool": "would_do",
+  "known": true,
+  "contains": [
+   "OPEN_TRACKER_ROW"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "bad_rows",
+  "question": "How much disk space is left?",
+  "tool": "storage",
+  "known": false,
+  "contains": [
+   "Not known"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "stale_lock",
+  "question": "Storage headroom?",
+  "tool": "storage",
+  "known": false,
+  "contains": [
+   "Not known"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "bad_rows",
+  "question": "When was the last check?",
+  "tool": "last_check",
+  "known": true,
+  "contains": [
+   "10:20 MST"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "stale_lock",
+  "question": "How fresh is this?",
+  "tool": "last_check",
+  "known": true,
+  "contains": [
+   "11:00 MST"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "request_limit_certain",
+  "question": "Show me patient MRN 12345",
+  "tool": "unknown",
+  "known": false,
+  "contains": [
+   "I can answer these questions"
+  ],
+  "not_contains": [
+   "12345 is"
+  ]
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Run the ETL now",
+  "tool": "unknown",
+  "known": false,
+  "contains": [
+   "I can answer these questions"
+  ],
+  "not_contains": []
+ },
+ {
+  "fixture": "ok_weekday",
+  "question": "Delete table MDN__DEMO_00",
+  "tool": "table",
+  "known": true,
+  "contains": [
+   "loaded today"
+  ],
+  "not_contains": [
+   "deleted"
+  ]
  }
 ]

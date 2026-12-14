@@ -1,0 +1,4 @@
+{
+  "_readme": "The pipeline map: what people know about each table that ERIC cannot learn from logs. A person writes this file; ERIC never edits it. Entry per table name: owner (a role, not a name), arrival_window (plain words, e.g. 'weekdays 07:30 to 07:45'), size_range_kb ([low, high]), depends (report names), note. Leave out what is not known: ERIC says 'not recorded' rather than guessing. Facts about empty and small tables come from regimes.json, not from here.",
+  "tables": {}
+}
