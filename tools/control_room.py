@@ -11,6 +11,8 @@ import html
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
+from watch import storage as storage_mod
+
 PROCESSES = (
     ("SFTP", "SFTP downloads"),
     ("AUDIT", "File audit"),
@@ -163,6 +165,17 @@ def _reasoning(alerts: Sequence[Any], notes: Mapping[str, Mapping[str, Any]], ru
     return "".join(cards)
 
 
+def _storage(reading: Optional[Mapping[str, Any]]) -> str:
+    lines = storage_mod.headroom_lines(reading) if reading else []
+    if not reading or not lines:
+        return '<div class="calm">Not connected yet: ERIC has no storage monitor summary to read.</div>'
+    items = "".join(f"<li>{_e(x)}</li>" for x in lines)
+    return (
+        f'<div class="panel"><div class="sub">Storage monitor summary of {_e(reading.get("date", ""))}: '
+        f"{_e(reading.get('overall', ''))}</div><ul>{items}</ul></div>"
+    )
+
+
 def _would_do(proposals: Sequence[Any]) -> str:
     if not proposals:
         return '<div class="calm">Nothing to propose.</div>'
@@ -199,6 +212,7 @@ def build(
     eta: str = "",
     kill_on: bool = False,
     proposals: Sequence[Any] = (),
+    storage: Optional[Mapping[str, Any]] = None,
 ) -> str:
     now = datetime.fromisoformat(str(snap["now"]))
     today = now.date().isoformat()
@@ -273,6 +287,8 @@ h2{{font-size:16px;margin:18px 0 6px}}
 {_reasoning(alerts, notes, rules)}
 <h2>What ERIC would do (demo mode)</h2>
 {_would_do(proposals)}
+<h2>Storage headroom</h2>
+{_storage(storage)}
 <h2>Last 14 days (worst state per day)</h2>
 <div class="panel">{_strip(history, today)}</div>
 <h2>Track record</h2>

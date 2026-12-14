@@ -16,7 +16,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from datetime import date
+
 from watch import pipeline_map
+from watch import storage as storage_mod
 from watch.actions import table_of_key
 
 MAX_QUESTION = 200
@@ -43,6 +46,9 @@ class Context:
     proposals: Sequence[Mapping[str, Any]] = field(default_factory=list)
     eta: str = ""
     lookup: Optional[Callable[[str], Mapping[str, Any]]] = None  # table -> what people recorded (pipeline_map.info)
+    storage: Optional[Mapping[str, Any]] = (
+        None  # the storage monitor's latest daily summary (watch/storage.py), if connected
+    )
 
 
 @dataclass
@@ -237,13 +243,25 @@ def answer(question: str, ctx: Context) -> Answer:
             stamp,
         )
     if tool == "storage":
-        return Answer(
-            q,
-            tool,
-            False,
-            "Not known. ERIC does not read the storage monitor yet. It is planned and needs read-only access to the storage views.",
-            [],
-            "none",
-            stamp,
-        )
+        st = ctx.storage
+        lines = storage_mod.headroom_lines(st) if st else []
+        if not st or not lines:
+            return Answer(
+                q,
+                tool,
+                False,
+                "Not known. ERIC has no storage monitor summary to read yet: the storage monitor's folder is not connected.",
+                [],
+                "none",
+                stamp,
+            )
+        day = str(st.get("date", ""))
+        text = f"Storage: {_WORDS.get(str(st.get('overall')), 'No data')} (storage monitor summary of {day})."
+        try:
+            age = (date.fromisoformat(as_of[:10]) - date.fromisoformat(day)).days
+            if age >= 2:
+                text += f" This summary is {age} days old."
+        except ValueError:
+            pass
+        return Answer(q, tool, True, text, lines, f"storage monitor summary of {day}", day)
     return Answer(q, "unknown", False, "I can answer these questions:", list(QUESTIONS), "none", stamp)
