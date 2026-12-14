@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import shutil
 import sys
 from datetime import datetime, timedelta
@@ -31,6 +32,7 @@ from watch import forecast  # noqa: E402
 from watch import actions as actions_mod  # noqa: E402
 from watch import killswitch  # noqa: E402
 from watch import push as push_mod  # noqa: E402
+from watch import storage as storage_mod  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
 
 RULES_FILE = ROOT / "watch" / "pulse_rules.json"
@@ -258,7 +260,7 @@ FEED_FILES = {
 }
 
 
-def publish_feed(root: Path, publish: Path) -> List[str]:
+def publish_feed(root: Path, publish: Path, storage_reading: Optional[Dict[str, Any]] = None) -> List[str]:
     """Copy ERIC's team feed into publish/feed (copies only; ERIC's own files are not changed).
 
     Names are fixed and listed in FEED_FILES. Shadow day records are not copied. Also writes team.html, the static team page
@@ -274,6 +276,9 @@ def publish_feed(root: Path, publish: Path) -> List[str]:
             copied.append(name)
     from tools import team_page  # lazy: team_page imports the web tool, which imports this module
 
+    if storage_reading:  # the parsed summary (sizes, levels, days to full); no host or table names
+        (feed / "storage.json").write_text(json.dumps(storage_reading, indent=1, sort_keys=True), encoding="utf-8")
+        copied.append("storage.json")
     ctx = team_page.load(root)
     (feed / "team.html").write_text(team_page.page(ctx), encoding="utf-8")
     copied.append("team.html")
@@ -406,6 +411,12 @@ def run(
     )
     page = board_html(snap, alerts, status, history, notes, drill)
     (out / "board.html").write_text(page, encoding="utf-8")
+    storage_reading: Optional[Dict[str, Any]] = None
+    try:  # off unless a person names the storage monitor's folder; any problem means "not connected"
+        storage_dir = os.environ.get("ERIC_STORAGE_DIR", "").strip()
+        storage_reading = storage_mod.read_latest(Path(storage_dir)) if storage_dir else None
+    except Exception as exc:
+        print(f"storage not read: {type(exc).__name__}")
     try:  # the Control Room is extra: if it cannot be built, the board, mail and push still run
         from tools import control_room
 
@@ -424,6 +435,7 @@ def run(
             eta=forecast.eta_line(prior_history, now.date(), forecast.marks(snap)),
             kill_on=killswitch.is_stopped(root),
             proposals=proposals,
+            storage=storage_reading,
         )
         (out / "control_room.html").write_text(room, encoding="utf-8")
     except Exception as exc:
@@ -439,7 +451,7 @@ def run(
             publish_feed_on
         ):  # off unless asked: copies of ERIC's own files for the team page, the web tool and the scorecard
             try:
-                copied = publish_feed(root, publish)
+                copied = publish_feed(root, publish, storage_reading)
                 print(f"feed published: {len(copied)} file(s)")
             except (
                 Exception

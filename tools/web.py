@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import sys
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -31,6 +32,7 @@ from watch import forecast  # noqa: E402
 from watch import pipeline_map  # noqa: E402
 from watch import pulse as rules  # noqa: E402
 from watch import runbook as runbook_mod  # noqa: E402
+from watch import storage as storage_mod  # noqa: E402
 
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
 MAX_BODY = 2048
@@ -49,6 +51,21 @@ def _read_lines(path: Path) -> List[Dict[str, Any]]:
         except ValueError:
             continue
     return out
+
+
+def _storage(feed: Optional[Path]) -> Optional[Dict[str, Any]]:
+    """The storage monitor's latest summary: the feed's storage.json, or the folder named in ERIC_STORAGE_DIR. None = not connected."""
+    try:
+        if feed is not None:
+            f = feed / "storage.json"
+            if f.exists() and f.stat().st_size <= storage_mod.MAX_BYTES:
+                data = json.loads(f.read_text(encoding="utf-8"))
+                return data if isinstance(data, dict) else None
+            return None
+        folder = os.environ.get("ERIC_STORAGE_DIR", "").strip()
+        return storage_mod.read_latest(Path(folder)) if folder else None
+    except (OSError, ValueError):
+        return None
 
 
 def load_context(root: Path, feed: Optional[Path] = None) -> Optional[ask.Context]:
@@ -91,6 +108,7 @@ def load_context(root: Path, feed: Optional[Path] = None) -> Optional[ask.Contex
         list(state.values()),
         eta,
         pipeline_map.info,
+        _storage(feed),
     )
 
 
