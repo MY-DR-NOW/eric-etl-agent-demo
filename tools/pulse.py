@@ -212,7 +212,7 @@ td,th{{text-align:left;padding:8px 10px;border-bottom:1px solid #d0d7de;font-siz
 .foot{{color:#57606a;font-size:12px;margin-top:16px}}
 </style></head><body>
 <h1>Eric ETL Pulse</h1>
-<div class="sub">Checked {e(str(snap.get("now", ""))[:16].replace("T", " "))} MST &middot; refreshes every 5 minutes &middot;
+<div class="sub">Checked {e(str(snap.get("now", ""))[:16].replace("T", " "))} MST &middot; checks every 15 minutes &middot;
 counts, times and table names only</div>
 {drill_banner}<div class="banner" style="background:{COLORS[worst]}">Overall: {WORDS[worst]} &middot; {len(alerts)} open item(s)</div>
 <div class="flow">{cards}</div>

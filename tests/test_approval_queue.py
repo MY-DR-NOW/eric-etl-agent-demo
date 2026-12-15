@@ -65,7 +65,7 @@ class QueueTest(unittest.TestCase):
         self.assertFalse(q.approve(self.root, "0" * 16, "Amaan", NOW)[0])
 
     def test_a_proposal_that_is_not_certain_can_not_be_approved(self) -> None:
-        pid = self.make(certain=False, blockers=["a retry is left"])
+        pid = self.make(certain=False, blockers=["all retries used"])
         ok, why = q.approve(self.root, pid, "Amaan", NOW)
         self.assertFalse(ok)
         self.assertIn("do not all pass", why)
@@ -77,7 +77,7 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(q.get(self.root, pid, NOW + timedelta(hours=4, minutes=1)).status, q.EXPIRED)  # type: ignore[union-attr]
 
     def test_a_changed_proposal_starts_again_with_no_approvals(self) -> None:
-        pid = self.make(certain=False, blockers=["a retry is left"])
+        pid = self.make(certain=False, blockers=["all retries used"])
         later = NOW + timedelta(minutes=15)
         self.assertEqual(self.make(certain=True, now=later), pid)  # same hash, new facts
         e = q.get(self.root, pid, later)

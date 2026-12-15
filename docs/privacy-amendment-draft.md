@@ -22,8 +22,8 @@ status and an attempt count per file and retries a failed file on its next run, 
 through the ETL's own path, one file at a time, after named people's approval in the website, with six pre-conditions and a row-count
 post-check (`docs/eric-next-plan.md`, sections 6 and 6b). Amaan decided on 12/14 that this is the end goal, so row F asks for it.
 Each action and environment is still switched on separately, after a DEV rehearsal and a written approval line saved in `docs/`.
-One point to settle with the ETL owner first: the ETL already retries a failed file itself until its attempt count reaches the limit,
-so the reset matters most for a file at the limit that the ETL now skips for good. The approval requested is for the reset as such.
+Scope, decided 12/15: the reset is used only for a file at the limit, after the ETL has used all its retries and is skipping it.
+The ETL owner confirms the limit (default 3) before sign-off. The approval requested is for the reset as such.
 
 ## Questions for the Privacy/Security Officer
 1. Is a read-only login limited to control and status views acceptable, and who owns it (named login, review date)?

@@ -41,7 +41,7 @@ class FakeCursor:
 
 class FakeConn:
     def __init__(self, rows: Optional[List[Tuple[Any, ...]]] = None, reset_rowcount: int = 1) -> None:
-        self.rows = [("PATIENT_MEASURE_2026_12_03.txt", 1)] if rows is None else rows
+        self.rows = [("PATIENT_MEASURE_2026_12_03.txt", 3)] if rows is None else rows  # 3 = all retries used
         self.reset_rowcount = reset_rowcount
         self.statements: List[Tuple[str, Tuple[Any, ...]]] = []
         self.committed = self.rolled_back = self.closed = False
@@ -183,7 +183,7 @@ class CopyAgeTest(unittest.TestCase):
     def check(self, minutes_old: int, limit: int = 6) -> List[str]:
         later = NOW + timedelta(minutes=minutes_old)
         run = writes.recheck_from_snapshot(limit_snap(), later, {TABLE}, set(), None, limit)
-        checks = run(approval_queue_entry(), {TABLE: 1})
+        checks = run(approval_queue_entry(), {TABLE: 3})
         return [c.name for c in checks if c.status != actions.PASS]
 
     def test_a_recent_copy_passes_and_an_old_one_fails(self) -> None:
@@ -197,11 +197,11 @@ class CopyAgeTest(unittest.TestCase):
         snap = limit_snap()
         del snap["now"]
         run = writes.recheck_from_snapshot(snap, NOW, {TABLE}, set(), None, 6)
-        self.assertEqual([c.name for c in run(approval_queue_entry(), {TABLE: 1})], ["the check is recent"])
+        self.assertEqual([c.name for c in run(approval_queue_entry(), {TABLE: 3})], ["the check is recent"])
 
     def test_without_a_limit_the_age_is_not_asked(self) -> None:
         run = writes.recheck_from_snapshot(limit_snap(), NOW + timedelta(hours=3), {TABLE}, set())
-        self.assertTrue(all(c.status == actions.PASS for c in run(approval_queue_entry(), {TABLE: 1})))
+        self.assertTrue(all(c.status == actions.PASS for c in run(approval_queue_entry(), {TABLE: 3})))
 
 
 class ExecuteTest(WritesTestBase):
@@ -218,7 +218,7 @@ class ExecuteTest(WritesTestBase):
         self.assertEqual([r["phase"] for r in self.log()], ["intent", "result"])
         last = self.log()[-1]
         self.assertEqual(
-            (last["status"], last["rows"], last["was_attempts"], last["approvers"]), ("done", 1, 1, ["Amaan"])
+            (last["status"], last["rows"], last["was_attempts"], last["approvers"]), ("done", 1, 3, ["Amaan"])
         )
         self.assertEqual(q.get(self.root, pid, NOW).status, q.EXECUTED)  # type: ignore[union-attr]
         self.assertEqual(writes.executed_tables(self.root, "2026-12-03"), {TABLE})
@@ -309,11 +309,11 @@ class ExecuteTest(WritesTestBase):
                 self.assertTrue(conn.rolled_back)
                 self.assertEqual([s[0] for s in conn.statements], [writes.SQL_READ])  # the update never ran
 
-    def test_no_retry_left_stops_it(self) -> None:
-        conn = FakeConn([("F.txt", 3)])
+    def test_retries_not_all_used_stops_it(self) -> None:
+        conn = FakeConn([("F.txt", 2)])
         res = self.run_it(self.approved(), conn)
         self.assertEqual(res.status, "refused")
-        self.assertIn("a retry is left", res.detail)
+        self.assertIn("all retries used", res.detail)
         self.assertNotIn(writes.SQL_RESET, [s[0] for s in conn.statements])
 
     def test_a_check_that_no_longer_passes_stops_it(self) -> None:
@@ -393,16 +393,16 @@ class ExecuteTest(WritesTestBase):
 class RecheckTest(unittest.TestCase):
     def test_a_good_fresh_check_passes_with_the_attempt_count_read_from_the_registry(self) -> None:
         entry = approval_queue_entry()
-        checks = writes.recheck_from_snapshot(limit_snap(), NOW, {TABLE}, set())(entry, {TABLE: 2})
+        checks = writes.recheck_from_snapshot(limit_snap(), NOW, {TABLE}, set())(entry, {TABLE: 3})
         self.assertTrue(all(c.status == actions.PASS for c in checks), [(c.name, c.status) for c in checks])
         self.assertEqual(len(checks), 6)
 
-    def test_attempts_at_the_limit_fail_the_retry_check(self) -> None:
-        checks = writes.recheck_from_snapshot(limit_snap(), NOW, {TABLE}, set())(approval_queue_entry(), {TABLE: 3})
-        self.assertEqual([c.name for c in checks if c.status != actions.PASS], ["a retry is left"])
+    def test_attempts_below_the_limit_fail_the_retry_check(self) -> None:
+        checks = writes.recheck_from_snapshot(limit_snap(), NOW, {TABLE}, set())(approval_queue_entry(), {TABLE: 2})
+        self.assertEqual([c.name for c in checks if c.status != actions.PASS], ["all retries used"])
 
     def test_a_reload_already_done_today_fails(self) -> None:
-        checks = writes.recheck_from_snapshot(limit_snap(), NOW, {TABLE}, {TABLE})(approval_queue_entry(), {TABLE: 1})
+        checks = writes.recheck_from_snapshot(limit_snap(), NOW, {TABLE}, {TABLE})(approval_queue_entry(), {TABLE: 3})
         self.assertIn("at most one reload per table per day", [c.name for c in checks if c.status != actions.PASS])
 
 

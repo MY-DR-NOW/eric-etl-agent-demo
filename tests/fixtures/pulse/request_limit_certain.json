@@ -69,7 +69,7 @@
   }
  },
  "registry_attempts": {
-  "MDN__DEMO_LIMIT": 1
+  "MDN__DEMO_LIMIT": 3
  },
  "sftp": {
   "readable": true,

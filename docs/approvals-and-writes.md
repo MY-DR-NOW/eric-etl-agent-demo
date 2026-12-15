@@ -50,14 +50,14 @@ profile folder and never goes in the repo.
 4. `ERIC_TARGET_ENV` is `DEV`, `STG` or `PROD`, and `ERIC_WRITE_CONN_STG` or `ERIC_WRITE_CONN_PROD` holds the connection text (machine setting, never in a file).
 5. No write failed earlier today.
 6. The proposal has enough different approvers (DEV and STG 1, PROD 2), within 4 hours, and still matches its hash.
-7. At the moment of the write the registry has exactly one failed file for the table with attempts left, and all six pre-conditions pass again on fresh data.
+7. At the moment of the write the registry has exactly one failed file for the table with all retries used (attempt count at the limit, so the ETL is skipping it), and all six pre-conditions pass again on fresh data.
 
 Any one closed: the approval is recorded, nothing is carried out, and the page says which gate.
 
-## Switch-on checklist: DEV for the rehearsal (1/4 to 1/8), then STG if it has a registry (1/12), then PROD (1/26)
+## Switch-on checklist: DEV for the rehearsal (1/4 to 1/8), then PROD (1/26). There is no STG step: STG has no registry (checked 12/15, plan decision 6)
 
 1. Privacy Amendment 1 signed (rows F and G cover the write login and patient values to the model).
-2. The DBA creates the write login: read the registry; update only status, attempt count and error message; nothing else (`docs/it-requests-draft.md`, request 5). Test on one STG test row.
+2. The DBA creates the write login: read the registry; update only status, attempt count and error message; nothing else (`docs/it-requests-draft.md`, request 5). Test on one DEV test row.
 3. DEV rehearsal signed (`docs/dev-rehearsal.md`).
 4. Approvers list file on the host that runs the page; set `ERIC_APPROVERS_FILE` (machine setting).
 5. On the VM, after the trial install: `ERIC_READ_AUDIT_STAGES=1` (so the file audit's complete stage is known) and `ERIC_READ_CONN` (the read-only login, so the attempt count is known). A reload is approvable only once ERIC is certain, and it can not be certain without both. Then wait for a Pulse run.
@@ -67,4 +67,4 @@ Any one closed: the approval is recorded, nothing is carried out, and the page s
 9. To stop at any time: `python tools\kill.py on`, or remove `ERIC_WRITES`. Undo of a reset: set the same file's registry row back to FAILED with the attempt count in the result line (ERIC loads nothing, so no data is undone).
 
 PROD: two different approvers are needed, and one localhost page is one person, so PROD runs only on the team host with sign-in (ERIC_TEAM_HOST=on,
-ERIC_AUTH=proxy, ERIC_TRUSTED_PROXY, ERIC_TEAM_HOSTNAME), after a clean week below it.
+ERIC_AUTH=proxy, ERIC_TRUSTED_PROXY, ERIC_TEAM_HOSTNAME), after a clean week of DEV runs.

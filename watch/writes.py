@@ -14,7 +14,8 @@ All of these must hold before anything is written (any one closed = nothing is d
      `ERIC_WRITE_CONN_<ENV>` on the machine (never in a file in the repo);
   5. no write failed earlier today (one failure stops all writes for the day);
   6. the proposal is approved by enough different approvers (DEV and STG 1, PROD 2), within 4 hours, and its content still matches its hash;
-  7. at the moment of the write the registry holds exactly ONE failed file for the table with attempts left, and every pre-condition
+  7. at the moment of the write the registry holds exactly ONE failed file for the table with all retries used (attempt count at the
+     limit, so the ETL is skipping it), and every pre-condition
      in `watch/actions.py` passes again on fresh data (`recheck`). Any "unknown" or "fail" stops it.
 The update must change exactly one row, or the transaction is rolled back. An intent line is written before the connection is opened and
 a result line after, in ERIC's own `sandbox/approvals/writes.jsonl`: action, environment, table, file name, approver labels, times and
