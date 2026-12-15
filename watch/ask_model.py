@@ -17,7 +17,9 @@ patient-values switch below is open. The question is cut to 200 characters, and 
 
 Patient values (Amaan, 12/14: a BAA covers MAI Thinking 1). Off by default. It opens only when BOTH are true:
   * ERIC_ASK_MODEL_PHI=on (set by a person), and
-  * the saved approval file also holds a line `PHI: APPROVED BAA <reference>` (saved by a person, after the privacy amendment).
+  * the saved approval file also holds either a line `PHI: APPROVED BAA <reference>` (saved by a person, after the privacy amendment),
+    or a line `PHI: APPROVED DECISION <id>` where `docs/decisions/<id>.md` is signed (its "Approved by:" and "Date signed:" lines
+    are filled in). The signed decision is used for MAI Thinking 1 only; see docs/decisions/phi-no-baa-2026-12-15.md.
 Then the identifier filter is skipped, and only the length limit stays. This changes nothing else: the model still sees only the
 question text and still answers with one word from the list; the question is never stored; no page, log, mail, feed or tracker row
 ever holds it; and only this one endpoint is ever called.
@@ -72,16 +74,36 @@ def approved(path: Path = APPROVAL_FILE) -> bool:
         return False
 
 
+DECISIONS_DIR = ROOT / "docs" / "decisions"
 _PHI_LINE = re.compile(r"^PHI:\s*APPROVED\s+BAA\s+\S+", re.IGNORECASE)
+_PHI_DECISION = re.compile(r"^PHI:\s*APPROVED\s+DECISION\s+([A-Za-z0-9_.\-]{1,100})$", re.IGNORECASE)
+_SIGNED_BY = re.compile(r"^Approved by:[ \t]*\S", re.MULTILINE)
+_SIGNED_ON = re.compile(r"^Date signed:[ \t]*\S", re.MULTILINE)
 
 
-def phi_approved(path: Path = APPROVAL_FILE) -> bool:
-    """True if the saved approval has a `PHI: APPROVED BAA <reference>` line."""
+def decision_signed(decision_id: str, decisions: Path = DECISIONS_DIR) -> bool:
+    """True if docs/decisions/<id>.md has both signature lines filled in. The id can not hold a path separator."""
     try:
-        with open(str(path), encoding="utf-8-sig") as fh:
-            return any(_PHI_LINE.match(line.strip()) for line in fh)
+        text = (decisions / (decision_id + ".md")).read_text(encoding="utf-8")
     except OSError:
         return False
+    return bool(_SIGNED_BY.search(text) and _SIGNED_ON.search(text))
+
+
+def phi_approved(path: Path = APPROVAL_FILE, decisions: Path = DECISIONS_DIR) -> bool:
+    """True if the saved approval has `PHI: APPROVED BAA <reference>`, or `PHI: APPROVED DECISION <id>` with that decision signed."""
+    try:
+        with open(str(path), encoding="utf-8-sig") as fh:
+            for line in fh:
+                s = line.strip()
+                if _PHI_LINE.match(s):
+                    return True
+                m = _PHI_DECISION.match(s)
+                if m and decision_signed(m.group(1), decisions):
+                    return True
+    except OSError:
+        return False
+    return False
 
 
 def load_picker(
