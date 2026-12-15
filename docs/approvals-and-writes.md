@@ -38,7 +38,7 @@ python tools\web.py --root sandbox\drill --approvals
 ```
 
 The window prints an address ending in `/approvals?key=...`; open that exact address (it is the only way in, and it changes each start). Click Approve on "Reload MDN__DEMO_LIMIT". Expected: "Approval recorded. Nothing was carried out
-because: writes are switched off; the environment is not STG or PROD." The drill's clock is fixed at 12:40, so its proposals show
+because: writes are switched off; the environment is not DEV or PROD." The drill's clock is fixed at 12:40, so its proposals show
 "expired" after 16:40 the same day; run the drill again to get fresh ones. The approvers file holds your sign-in name, so it stays in your own
 profile folder and never goes in the repo.
 
@@ -46,15 +46,15 @@ profile folder and never goes in the repo.
 
 1. Kill switch off.
 2. `ERIC_WRITES=on` on the machine (a person sets it).
-3. A line `APPROVED <DEV|STG|PROD> REGISTRY_RESET <date> <names>` in `docs/write-approvals.txt` (a person creates the file, in a reviewed PR).
-4. `ERIC_TARGET_ENV` is `DEV`, `STG` or `PROD`, and `ERIC_WRITE_CONN_STG` or `ERIC_WRITE_CONN_PROD` holds the connection text (machine setting, never in a file).
+3. A line `APPROVED <DEV|PROD> REGISTRY_RESET <date> <names>` in `docs/write-approvals.txt` (a person creates the file, in a reviewed PR).
+4. `ERIC_TARGET_ENV` is `DEV` or `PROD`, and `ERIC_WRITE_CONN_DEV` or `ERIC_WRITE_CONN_PROD` holds the connection text (machine setting, never in a file).
 5. No write failed earlier today.
-6. The proposal has enough different approvers (DEV and STG 1, PROD 2), within 4 hours, and still matches its hash.
+6. The proposal has enough different approvers (DEV 1, PROD 2), within 4 hours, and still matches its hash.
 7. At the moment of the write the registry has exactly one failed file for the table with all retries used (attempt count at the limit, so the ETL is skipping it), and all six pre-conditions pass again on fresh data.
 
 Any one closed: the approval is recorded, nothing is carried out, and the page says which gate.
 
-## Switch-on checklist: DEV for the rehearsal (1/4 to 1/8), then PROD (1/26). There is no STG step: STG has no registry (checked 12/15, plan decision 6)
+## Switch-on checklist: DEV for the rehearsal (1/4 to 1/8), then PROD (1/26). STG is not a write target: it has no registry (checked 12/15, plan decision 6)
 
 1. Privacy Amendment 1 signed (rows F and G cover the write login and patient values to the model).
 2. The DBA creates the write login: read the registry; update only status, attempt count and error message; nothing else (`docs/it-requests-draft.md`, request 5). Test on one DEV test row.
