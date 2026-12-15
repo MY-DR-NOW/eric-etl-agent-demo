@@ -1,7 +1,7 @@
 # DEV rehearsal: tracker write and reload (Phase C, before any Level 2 request)
 
 Purpose: prove, on DEV only, that the two real actions ERIC may one day take work and can be undone. Nothing here touches PROD, and
-ERIC itself still carries out nothing: a person runs each step. Level 2 is requested Thu 12/24 (two-week window, 12/14 decision). The tracker step is rehearsed before that; the reload step (registry reset) is rehearsed 1/4 to 1/8 and must be signed before any STG or PROD reset is switched on (see
+ERIC itself still carries out nothing: a person runs each step. Level 2 is requested Thu 12/24 (two-week window, 12/14 decision). The tracker step is rehearsed before that; the reload step (registry reset) is rehearsed 1/4 to 1/8 and must be signed before any PROD reset is switched on (see
 `docs/eric-next-plan.md`, section 5).
 
 **Rules**
@@ -32,7 +32,7 @@ WHERE file_name = '<synthetic file name>';
 
 ERIC's action is a request for that reset through the ETL's own path, never a load of its own. To rehearse it:
 
-1. In the DEV registry, pick one synthetic file that is in status FAILED with attempts used. Write down its row (status, attempt_count, error_message) as the **before** values.
+1. In the DEV registry, pick one synthetic file that is in status FAILED at the limit (attempt_count 3, so the ETL is skipping it). Write down its row (status, attempt_count, error_message) as the **before** values.
 2. Run the drill `reload_certain` and confirm ERIC shows "would reload (demo)" with all six pre-conditions passed. Also run `drill.py` for a case with a failed pre-condition and confirm ERIC only proposes and waits.
 3. Amaan runs the reset above on that one row, inside a transaction he can roll back (`BEGIN TRAN` ... check ... `COMMIT` or `ROLLBACK`).
 4. Let the DEV ETL's next run pick the file up. Confirm it loaded **once**: one new audit row, no duplicate rows, registry status SUCCESS.

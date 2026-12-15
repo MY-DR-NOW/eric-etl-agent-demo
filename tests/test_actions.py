@@ -36,7 +36,7 @@ def propose(
     s: Dict[str, Any],
     audit_ready: Optional[Set[str]] = None,
     reloaded: Optional[Set[str]] = None,
-    attempts: Optional[Dict[str, int]] = {TABLE: 1},  # noqa: B006 - read only
+    attempts: Optional[Dict[str, int]] = {TABLE: actions.MAX_RETRIES},  # noqa: B006 - read only
 ) -> Any:
     alerts = rules.judge(s, [], {})
     now = datetime.fromisoformat(s["now"])
@@ -87,15 +87,19 @@ class PlanTest(unittest.TestCase):
         s2 = limit_snap(lock={"present": True, "readable": True})
         self.assertEqual(failed(reload_of(propose(s2, audit_ready={TABLE}))), {"no other load running"})
 
-    def test_unknown_or_used_up_retries_are_not_certain(self) -> None:
+    def test_unknown_or_retries_not_all_used_are_not_certain(self) -> None:
         p = reload_of(propose(limit_snap(), audit_ready={TABLE}, attempts=None))
-        self.assertEqual(failed(p), {"a retry is left"})
+        self.assertEqual(failed(p), {"all retries used"})
         self.assertFalse(p.certain)
-        p = reload_of(propose(limit_snap(), audit_ready={TABLE}, attempts={TABLE: actions.MAX_RETRIES}))
-        self.assertEqual(failed(p), {"a retry is left"})
-        self.assertIn("3 of 3 used", [c.detail for c in p.checks if c.name == "a retry is left"][0])
         p = reload_of(propose(limit_snap(), audit_ready={TABLE}, attempts={TABLE: 2}))
+        self.assertEqual(failed(p), {"all retries used"})
+        self.assertIn("2 of 3 used", [c.detail for c in p.checks if c.name == "all retries used"][0])
+        self.assertFalse(p.certain)
+
+    def test_all_retries_used_is_certain(self) -> None:
+        p = reload_of(propose(limit_snap(), audit_ready={TABLE}, attempts={TABLE: actions.MAX_RETRIES}))
         self.assertTrue(p.certain)
+        self.assertIn("3 of 3 used", [c.detail for c in p.checks if c.name == "all retries used"][0])
 
     def test_second_reload_in_a_day_is_not_certain(self) -> None:
         p = reload_of(propose(limit_snap(), audit_ready={TABLE}, reloaded={TABLE}))
@@ -107,7 +111,11 @@ class PlanTest(unittest.TestCase):
             {"table": TABLE, "ts": "2026-12-03 08:21:00", "src": 5, "stg": 5, "final": 5, "bad": 0}
         )
         props = actions.plan(
-            s, [hand_alert()], datetime.fromisoformat(s["now"]), audit_ready={TABLE}, attempts={TABLE: 1}
+            s,
+            [hand_alert()],
+            datetime.fromisoformat(s["now"]),
+            audit_ready={TABLE},
+            attempts={TABLE: actions.MAX_RETRIES},
         )
         self.assertEqual(failed(reload_of(props)), {"not already reloaded since the failure"})
 
@@ -115,7 +123,11 @@ class PlanTest(unittest.TestCase):
         s = limit_snap()
         s["etl"]["readable"] = False
         props = actions.plan(
-            s, [hand_alert()], datetime.fromisoformat(s["now"]), audit_ready={TABLE}, attempts={TABLE: 1}
+            s,
+            [hand_alert()],
+            datetime.fromisoformat(s["now"]),
+            audit_ready={TABLE},
+            attempts={TABLE: actions.MAX_RETRIES},
         )
         p = reload_of(props)
         self.assertFalse(p.certain)

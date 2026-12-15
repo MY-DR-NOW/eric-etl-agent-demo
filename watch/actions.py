@@ -8,8 +8,9 @@ Two actions, both proposals only:
       3. no other load is running (lock free and no ETL log line in the last 10 minutes);
       4. at most one reload per table per day;
       5. the table has not already been reloaded since the failure (the ETL's own retry may have done it);
-      6. a retry is left: the ETL keeps an attempt count per file and stops retrying (permanently skips the file) after
-         MAX_RETRIES (3). Without the read-only login ERIC cannot see the count, so this check is "unknown" and ERIC is never certain.
+      6. all retries are used: the ETL keeps an attempt count per file, retries it itself, and permanently skips it once the
+         count reaches MAX_RETRIES (3). ERIC resets a file only at that limit, never while the ETL still has a retry to make.
+         Without the read-only login ERIC cannot see the count, so this check is "unknown" and ERIC is never certain.
     A check that cannot be made from the data at hand is "unknown", and unknown is not certain. After a real reload the row count
     must be inside the table's usual band; otherwise stop and alert (written in the proposal, not run here).
 
@@ -115,10 +116,10 @@ def _reload_checks(
     )
     checks.append(Check("not already reloaded since the failure", FAIL if reloaded else PASS))
     if attempts is None or table not in attempts:
-        checks.append(Check("a retry is left", UNKNOWN, "the ETL's attempt count needs the read-only login"))
+        checks.append(Check("all retries used", UNKNOWN, "the ETL's attempt count needs the read-only login"))
     else:
         used = int(attempts[table])
-        checks.append(Check("a retry is left", PASS if used < MAX_RETRIES else FAIL, f"{used} of {MAX_RETRIES} used"))
+        checks.append(Check("all retries used", PASS if used >= MAX_RETRIES else FAIL, f"{used} of {MAX_RETRIES} used"))
     return checks
 
 

@@ -8,7 +8,7 @@ Rules that do not change:
     proposal has a different hash and needs its own approvals.
   * An approval is valid for 4 hours from the moment the proposal was (re)made, and a changed proposal (for example its checks
     turned from pass to fail) starts again with no approvals.
-  * The same label can not approve twice. DEV and STG need 1 approver, PROD needs 2 different ones, anything else (the demo) needs 1.
+  * The same label can not approve twice. DEV needs 1 approver, PROD needs 2 different ones, anything else (the demo) needs 1.
   * Only approvers named by `watch/identity.py` can approve. Labels are stored, never sign-in names.
   * A proposal whose checks are not all "pass" can be looked at but not approved.
   * Free text is never stored: names of tables and alert keys, fixed words, labels and times only.
@@ -28,9 +28,9 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 DIR_PARTS = ("sandbox", "approvals")
 QUEUE_NAME = "queue.jsonl"
 EXPIRY = timedelta(hours=4)
-NEEDED = {"DEV": 1, "STG": 1, "PROD": 2}
+NEEDED = {"DEV": 1, "PROD": 2}
 DEMO = "DEMO"
-ENVS = ("DEV", "STG", "PROD", DEMO)
+ENVS = ("DEV", "PROD", DEMO)
 NAME_OK = re.compile(r"^[A-Za-z0-9_.:\-]{1,200}$")
 # 12/14 decision (Amaan): do not log these two in the tracker yet. They never become a tracker proposal here.
 HELD_FOR_TRACKER = ("LOCK_STALE", "BAD_ROWS")

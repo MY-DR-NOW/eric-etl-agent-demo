@@ -9,12 +9,13 @@ All of these must hold before anything is written (any one closed = nothing is d
   1. the kill switch is off (checked first, again by `actions.carry_out`);
   2. `ERIC_WRITES=on`, set on the machine by a person;
   3. a written approval line for this action and environment is saved in `docs/write-approvals.txt`, for example
-     `APPROVED STG REGISTRY_RESET 2026-12-29 Amaan, Vaibhavi` (only a person creates that file; it does not exist in the repo);
-  4. the environment is DEV, STG or PROD (`ERIC_TARGET_ENV`; the demo environment is never written to) and its connection text is set in
+     `APPROVED DEV REGISTRY_RESET 2026-12-29 Amaan` (only a person creates that file; it does not exist in the repo);
+  4. the environment is DEV or PROD (`ERIC_TARGET_ENV`; the demo environment is never written to) and its connection text is set in
      `ERIC_WRITE_CONN_<ENV>` on the machine (never in a file in the repo);
   5. no write failed earlier today (one failure stops all writes for the day);
-  6. the proposal is approved by enough different approvers (DEV and STG 1, PROD 2), within 4 hours, and its content still matches its hash;
-  7. at the moment of the write the registry holds exactly ONE failed file for the table with attempts left, and every pre-condition
+  6. the proposal is approved by enough different approvers (DEV 1, PROD 2), within 4 hours, and its content still matches its hash;
+  7. at the moment of the write the registry holds exactly ONE failed file for the table with all retries used (attempt count at the
+     limit, so the ETL is skipping it), and every pre-condition
      in `watch/actions.py` passes again on fresh data (`recheck`). Any "unknown" or "fail" stops it.
 The update must change exactly one row, or the transaction is rolled back. An intent line is written before the connection is opened and
 a result line after, in ERIC's own `sandbox/approvals/writes.jsonl`: action, environment, table, file name, approver labels, times and
@@ -40,14 +41,14 @@ MAX_COPY_AGE_MINUTES = 6  # a share copy of the check is accepted only this fres
 APPROVAL_FILE = ROOT / "docs" / "write-approvals.txt"
 LOG_NAME = "writes.jsonl"
 ACTION = "REGISTRY_RESET"
-WRITE_ENVS = ("DEV", "STG", "PROD")
+WRITE_ENVS = ("DEV", "PROD")  # STG has no ETL_FILE_REGISTRY (checked 12/15), so there is no STG statement to run
 SQL_READ = "SELECT file_name, attempt_count FROM dbo.ETL_FILE_REGISTRY WHERE status = 'FAILED' AND LOWER(table_name) = LOWER(?)"
 SQL_RESET = (
     "UPDATE dbo.ETL_FILE_REGISTRY SET status = 'PENDING', attempt_count = 0, error_message = NULL "
     "WHERE LOWER(file_name) = LOWER(?) AND status = 'FAILED'"
 )  # the ETL's own manual retry, plus a status guard
 FILE_OK = re.compile(r"^[A-Za-z0-9_.\-]{1,200}$")
-_APPROVED_LINE = re.compile(r"^APPROVED\s+(DEV|STG|PROD)\s+([A-Z_]+)(?:\s|$)")
+_APPROVED_LINE = re.compile(r"^APPROVED\s+(DEV|PROD)\s+([A-Z_]+)(?:\s|$)")
 ROLLBACK = (
     "If the ETL has not run since: set the same file's row back to status FAILED with the attempt count in the result line. "
     "ERIC loads nothing, so there is no data to undo."
@@ -145,7 +146,7 @@ def closed_gates(
     if e.get("ERIC_WRITES", "").strip().lower() != "on":
         out.append("writes are switched off")
     if env_name not in WRITE_ENVS:
-        out.append("the environment is not DEV, STG or PROD")
+        out.append("the environment is not DEV or PROD")
     else:
         if (env_name, ACTION) not in written_approvals(approval_path):
             out.append("no written approval for this action and environment")

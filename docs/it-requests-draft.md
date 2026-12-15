@@ -34,11 +34,10 @@ Needed by: [before any model call]. Owner: [IT and privacy].
 
 ## 5. A narrow write login for ERIC, DEV first, then PROD (after the privacy amendment is signed)
 Purpose: after a named person approves in the ERIC website, ERIC resets one failed file in the ETL's file registry so the ETL
-retries it on its own next run (the ETL's own documented manual retry). [Amaan: confirm with the ETL owner first whether this is
-wanted for files that still have retries left, or only for files at the retry limit that the ETL now skips for good; the scope below
-holds either way.] Scope, deny by default: SELECT on the registry table, and
+retries it on its own next run (the ETL's own documented manual retry). Decided 12/15: only for a file at the retry limit, after all its
+retries are used and the ETL is skipping it. The ETL owner confirms the limit (default 3) before the login is set up. Scope, deny by default: SELECT on the registry table, and
 UPDATE only on its status, attempt count and error message columns. No other table, no delete, no insert, no DDL, no patient
-tables. A separate login per environment: DEV for the rehearsal, [STG if it has a registry], PROD only after a clean week below it. The connection text is kept in the
+tables. A separate login per environment: DEV for the rehearsal, PROD only after a clean week of DEV runs (no STG login for the reset: STG has no registry, checked 12/15). The connection text is kept in the
 host's environment, never in a file in the repository.
 Success: a test with the login shows the reset works on one test row in DEV, and that an update of any other column or table is
 denied. The DBA can revoke it at any time; ERIC's kill switch also stops it.
