@@ -174,8 +174,9 @@ None of these switches anything on. Each "still needs" item is a request or sign
 
 Updated 12/14 night. Dates and owners are in section 12.
 - Done 12/14: the installer ran on the VM (trial, then real, v2 package); the feed is published every Pulse; outcomes for 12/08 to 12/14 recorded; the heartbeat and the Friday scorecard tasks are registered on the laptop.
-- This week (Amaan): rehearse and give the demo (12/15, 12/16); send the IT requests (now with the write login) and Privacy Amendment 1 (now with patient values to MAI Thinking 1); ask Vaibhavi to confirm as PROD-write approver and to accept the two-week window; ETL owner to confirm the retry limit; decide the alert noise (12/17).
-- Package v3 (trial Thu 12/17, real Fri 12/18 before the 16:00 scorecard), built from main (PRs 102 to 104 are merged): approval flow, write path, L3 dry run, team-host mode, all switched off. How each gate is switched on: `docs/approvals-and-writes.md` (PR 104) and `docs/l3-dry-run.md` (PR 102). To practise the approvals page on the laptop with a drill, see the first section of the first of those.
+- Done 12/16: package v3 with the 5-minute Pulse installed on the VM, trial then real (status in section 13). The 12/15 rehearsal was skipped; the demo is 12/16.
+- This week (Amaan): give the demo (12/16); send the IT requests (now with the write login); ask Vaibhavi to confirm as PROD-write approver and to accept the two-week window; ETL owner answers (decision 9); decide the alert noise (12/17).
+- Package v3 (installed 12/16, see section 13), built from main (PRs 102 to 110 are merged): approval flow, write path, L3 dry run, team-host mode, all switched off. How each gate is switched on: `docs/approvals-and-writes.md` (PR 104) and `docs/l3-dry-run.md` (PR 102). To practise the approvals page on the laptop with a drill, see the first section of the first of those.
 - L2 requested Thu 12/24, working by Wed 12/30. L3 complete by Fri 1/29.
 
 Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibility. One PR per change; Amaan merges.
@@ -205,6 +206,11 @@ Gates on every commit: unit tests, secret scan, ruff, mypy, Python 3.8 compatibi
 | 103 | Patient-values switch for the model hook (off): needs `ERIC_ASK_MODEL_PHI=on` and a saved `PHI: APPROVED BAA <reference>` line | B |
 | 104 | Approval queue and page, gated write path (fixed registry reset, DEV, STG or PROD, off), team-host mode (off), optional audit-stage and registry-attempt inputs (off) | D, B, C |
 | 105 | The two-week plan to L2 12/30 and L3 1/29, the write login and patient values in the IT and privacy drafts, the demo's "what comes next" | docs |
+| 106 | STG removed from the write path (DEV and PROD only); a reset only for a file at the retry limit; tracker rows ETL-061 to ETL-063 in decision 9 | decisions 5, 6, 9 |
+| 107 | Written approval lines: the DEV registry reset (`docs/write-approvals.txt`) and the privacy draft approval (`docs/mai-approval.txt`) | gates |
+| 108 | Management decision note for the model hook (`docs/decisions/phi-no-baa-2026-12-15.md`); the patient-values gate opens on a signed decision line as well as a BAA line | B |
+| 109 | The decision note signed (Vaibhavi Mudunuru, 12/15) and its approval line saved in `docs/mai-approval.txt` | B |
+| 110 | Pulse every 5 minutes: the install task, the wording and the graded question | decision 2 |
 
 All merged with CI green. The next VM package is built from `main` after the merges and installed once with everything in it.
 
@@ -221,13 +227,13 @@ All merged with CI green. The next VM package is built from `main` after the mer
 **Not done, and why**
 - The 59 graded questions are a regression set on fixtures, tuned to the current output. They are not evidence of live accuracy.
 - Team website host and sign-in, read-only login, write login, mail off basic-auth SMTP, model endpoint and BAA reference: need IT, the DBA and the privacy sign-off. Drafts are in `docs/it-requests-draft.md` and `docs/privacy-amendment-draft.md`.
-- The model that picks tools is built and off. No model is called until the amendment is signed and the approval is saved; its wire format against MAI Thinking 1 is not verified.
+- The model that picks tools is built and off. No BAA reference exists. Management signed decision note `phi-no-baa-2026-12-15` (Vaibhavi Mudunuru, 12/15) and its approval line is saved, so the patient-values gate can open once the switches are set. On 12/15 an endpoint test and one synthetic website question worked; the switch was set back to off for the demo. The wire format is verified only for that test call.
 - Real writes: built and off, tested only against a fake database. A reload can only be approved once ERIC is certain, and on the live VM that needs two inputs that are both off today: `ERIC_READ_AUDIT_STAGES=1` (the file audit's complete stage) and `ERIC_READ_CONN` (the read-only login, for the attempt count). The attempt count is read again from the registry at the moment of the write.
 - The tracker write itself: the page marks a drafted row accepted; a person still enters it in the tracker (the standard library can not write xlsx). Of the L2 actions in section 5, accepting a tracker draft and the gated registry reset are built; "re-copy the audit" and "rerun a report" are not (decision 7).
 - L3: the restore decision and storage deferral are dry-run only. Neither can act until the ETL trigger is known (decision 9); section 3 is amended (decision 8, 12/15). The morning start and the night stop are not built and follow after 1/29.
 - Level 2 is requested Thu 12/24 (two-week window, section 0a).
 
-## 11. The 12/15 install (Amaan runs it, on the VM)
+## 11. The install steps (planned 12/15; done 12/16, Amaan ran them on the VM)
 
 0. **Trial install first.** The suite now starts a localhost web server and runs PowerShell, which are not yet proven on the VM's Windows
    and Python. Install to a scratch folder with no tasks and no effect on `C:\ERIC`: the same command as step 4 plus
@@ -241,9 +247,10 @@ All merged with CI green. The next VM package is built from `main` after the mer
    `C:\ERIC`, so a reinstall or rollback does not remove it (the tool tells you if it is inside).
 5. Check: `Get-ScheduledTask 'ERIC VM*' | Get-ScheduledTaskInfo`, then wait for the next Pulse run and open the Control Room: "What ERIC would do (demo mode)" and "kill switch off" appear.
 6. Rollback if needed: `cd C:\` then `powershell -ExecutionPolicy Bypass -File <folder>\rollback_eric_vm.ps1 -DryRun`, then without `-DryRun`.
-7. Old backups after Friday 12/18: `prune_eric_backups.ps1` lists; add `-Delete -Keep 1` to remove.
+7. Old backups after Friday 12/18: `vm\prune_eric_backups.ps1` lists the `C:\ERIC.before_*` and `C:\ERIC.failed_*` folders; add `-Delete -Keep 1` to remove the older ones. The install copies the sandbox (history, outcomes, would-have-done log) into the new folder, so removing an old backup does not remove that evidence.
+8. Record of the 12/16 install: the trial to a scratch folder passed; the real install kept the previous folder as `C:\ERIC.before_20261216_095615`, re-registered the three tasks, and `ERIC VM Pulse` shows a 5-minute interval (`PT5M`). `check_vm_tasks.py` reported all expected tasks present, enabled and without forbidden flags.
 
-## 12. Dates and what Amaan does (updated 12/15)
+## 12. Dates and what Amaan does (updated 12/15; status on 12/16 is in section 13, which wins where they differ)
 
 Working back from L2 working by Wed 12/30 and L3 complete by Fri 1/29/2027. Every VM step is a trial install first, then the real one, run by Amaan. 12/25 and 1/1 count as non-working days.
 
@@ -269,10 +276,10 @@ Working back from L2 working by Wed 12/30 and L3 complete by Fri 1/29/2027. Ever
 ### Decisions (answers 12/15)
 
 1. **What "L3 complete" means. Decided 12/15: the restore decision and the storage deferral.** By 1/29 ERIC decides (a) when the night tables are restored, after the morning load, and (b) holds back a full run when storage is critical. Both run as dry-run lines from the v3 install (target 12/18) and are compared with the ETL's own steps until 1/5. The morning start and the 03:30 night stop follow after 1/29. Neither L3 action can act until decision 9 answers how the ETL is triggered (decision 8 is now in section 3). Terms: "restore decision" = ERIC says when the ETL should restore the night tables; "storage deferral" = ERIC holds back the night run when disk or database is critical; "morning start" = ERIC starts that load; "night stop" = ERIC stops the night run at 03:30.
-2. **ERIC's check rhythm. Decided 12/15: every 5 minutes, from the v3 install (target Fri 12/18), not before the demo.** The Pulse task changes from 15 to 5 minutes at that install (Amaan). The wording that says "15 minutes" changes in the same package, so it never says 15 while the task runs every 5: `vm/install_eric_vm.ps1` (the task and its comments), `tools/control_room.py` ("next check in 15 min"), `watch/ask.py` ("checks every 15 minutes"). Mail and push are already de-duplicated per alert.
+2. **ERIC's check rhythm. Decided 12/15: every 5 minutes, from the v3 install (done 12/16).** The Pulse task changes from 15 to 5 minutes at that install (Amaan). The wording that says "15 minutes" changes in the same package, so it never says 15 while the task runs every 5: `vm/install_eric_vm.ps1` (the task and its comments), `tools/control_room.py` ("next check in 15 min"), `watch/ask.py` ("checks every 15 minutes"). Mail and push are already de-duplicated per alert.
 3. **Alert noise. Decided 12/15: no change yet.** `LOCK_STALE` and `BAD_ROWS` stay held out of the approval queue and the tracker, as on 12/14. No grace period is added. They go on the ETL owner call (decision 9).
 4. **PROD approvers. Decided 12/15: DEV on localhost on the VM (one approver); PROD only on the team host.** The team host waits for IT's sign-in and the 5-minute Pulse (decision 2).
-5. **What the reset is for. Decided 12/15: reset only a file at the limit.** ERIC resets a file only after all its retries are used (attempt count 3), when the ETL is skipping it. Changed in code, tests and docs (uncommitted). Confirmed by Amaan 12/15: the limit is 3 and the skip rule is as read from the ETL's code.
+5. **What the reset is for. Decided 12/15: reset only a file at the limit.** ERIC resets a file only after all its retries are used (attempt count 3), when the ETL is skipping it. Changed in code, tests and docs (merged in PR 106). Confirmed by Amaan 12/15: the limit is 3 and the skip rule is as read from the ETL's code.
 6. **STG has no registry. Decided 12/15 (checked: database STG, `registry_id` NULL).** So there is no STG registry reset, and the ladder is DEV, then PROD. The registry is on PROD: the first check (12/15, read-only) returned its id and counts, SUCCESS 20433, IN_PROGRESS 8, FAILED 2. ERIC's reset would act on those PROD rows, so the 8 IN_PROGRESS rows are a PROD question first (decision 9). ERIC does not touch them. Amaan's answer (12/15): no STG statement can be found in the repo or the ETL code; the ETL statement is generic and runs against whichever database the connection names, and STG has no registry to run it on. So STG is removed from the write path (PR 106: approvals, write gate, tests, docs). Writing to STG later would be a new decision with its own statement and login.
 7. **The L2 action set. Decided 12/15: the two built actions.** L2 = accept a tracker draft and the gated registry reset. Audit re-copy and report rerun are dropped from L2.
 8. **Hard line for L3. Approved 12/15 by Amaan, as proposed; now in section 3.** Section 3 allows STG or PROD changes only as one fixed statement per action, with no data tables. A restore changes the night tables, so it does not fit as written. Proposed wording: "ERIC may trigger the ETL's own restore and deferral controls, one fixed, approved action each, never a data-table statement; the kill switch is checked first and each action has its own written approval." Both L3 actions stay dry-run until decision 9 gives the ETL trigger.
@@ -288,3 +295,20 @@ WHERE status IN ('FAILED', 'IN_PROGRESS');
 ```
 
 If Vaibhavi's sign-off slips past 12/28, L2 slips by the same days. If the write login (IT, DBA) is late, only the writes slip; the low-risk L2 actions do not need it.
+
+## 13. Status on 12/16 (wins over section 12 where they differ)
+
+| Item | Status | Next |
+|---|---|---|
+| Package v3, PRs 84 to 110 | Installed on the VM 12/16: trial, then real. Pulse every 5 minutes (`PT5M`); the task check passed | Done |
+| Demo | The 12/15 rehearsal was skipped. Demo 12/16 with `docs/demo-upgrade-1216.md` | Amaan |
+| Privacy and model | Decision note signed 12/15; no BAA reference exists. The model stays off unless its switches are set | Amaan, when to switch on |
+| IT requests (team host, read login, write login, mail move) | Drafts in `docs/it-requests-draft.md`; not sent | Amaan, later |
+| ETL owner answers (decision 9) | Not received. Tracker rows ETL-061 to ETL-063 are logged | Amaan records answers in decision 9 |
+| Alert noise (decision 3) | Open. Feed 12/10 to 12/16: `LOCK_STALE` on 7 days; `BAD_ROWS` (3 bad rows) on 7 days and (1 bad row) on 6; `BAD_ROWS` open since 12/05 at the last check | Amaan, Thu 12/17 |
+| Outcomes | 5 of 7 days recorded, none a problem day. 12/15 has no outcome yet | Amaan records 12/15 and 12/16 on the VM with `tools\record_outcome.py` (it writes to the VM's sandbox, which the feed reads) |
+| ETL log check, 12/11 to 12/14 | Not done. The outcome notes for those days say it was not checked | Amaan, before 12/17 |
+| Phase C settings on the VM (`ERIC_STORAGE_DIR`, `ERIC_READ_AUDIT_STAGES`, `ERIC_NIGHT_DIR`) | Not recorded as set | Amaan checks on the VM |
+| L2 pre-review pack | Draft in `docs/l2-pre-review-pack.md`; the Friday numbers still to fill | Amaan sends to Vaibhavi, Fri 12/18 |
+| Old backups | Listed on the VM; delete after 12/18 | Amaan, `-Delete -Keep 1` |
+| Laptop website | Restart so it shows the 5-minute wording | Amaan, before the demo if its window is old, otherwise after |

@@ -16,7 +16,7 @@ powershell -ExecutionPolicy Bypass -File <vm folder>\install_eric_vm.ps1 -Zip <z
 - It asks for the service account password (`LIVN\svc-vbmtasks`). It never stores it.
 - Rollback: `Unregister-ScheduledTask -TaskName 'ERIC VM 0810','ERIC VM 1210','ERIC VM Pulse' -Confirm:$false`, then delete `C:\ERIC`.
 
-## 3. First checks on the VM (after the first 15-minute tick)
+## 3. First checks on the VM (after the first 5-minute tick)
 ```
 Get-ScheduledTask -TaskName 'ERIC VM Pulse' | Select-Object State
 Get-ScheduledTaskInfo -TaskName 'ERIC VM Pulse' | Select-Object LastRunTime,LastTaskResult,NextRunTime
@@ -85,6 +85,6 @@ last normal day. Approved by Amaan 12/08. It is off until both settings are set 
    Use the network path (the `\\` form), since the VM's session does not map the drive. Do not paste the path into chat or a
    file if it contains a server name.
 2. Set `ERIC_READ_HEADERS` to `1`.
-3. Restart the ERIC VM Pulse task, or wait for its next 15-minute run.
+3. Restart the ERIC VM Pulse task, or wait for its next 5-minute run.
 4. Check: `C:\ERIC\sandbox\pulse\state.json` gains a `header_latest` entry after the next normal morning.
 5. To turn it off, set `ERIC_READ_HEADERS` to `0` (or remove it). Nothing else changes.
