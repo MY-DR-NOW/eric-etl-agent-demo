@@ -1,6 +1,6 @@
 # Daily row counts (counts only)
 
-Every evening ERIC compares row counts for the 23 Epic tables in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. No key or patient value is read into a report or mail.
+Every evening ERIC compares row counts for the 142 Epic tables in the list (all tables in the pasted list of 12/16, except the five left out for now, see below) in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. No key or patient value is read into a report or mail.
 
 ## What is compared, and why not SFTP rows = PROD rows
 
@@ -13,6 +13,12 @@ PROD is merged and de-duplicated by the ETL, so its count is the distinct-key co
 The SFTP row count follows the ETL's rule: the first line is the header, blank rows are skipped, tab files are read as CSV (a quoted line break is one row), NUL bytes are stripped.
 
 A distinct-key comparison (SFTP keys against PROD keys) needs key values read in memory. It is not in this check. It is the next step if counts are not enough.
+
+**Left out for now** (last loaded long ago, so they would not match): CLARITY_DEP_2 (last 2026-11-11), CLARITY_TDL_TRAN (2026-08-19), dbo.PLAN_GRP_BEN_PLAN (2026-06-09), HSP_ACCOUNT (2026-06-09), ZC_OTHER_COMMUNIC (2026-11-11). They are in `EXCLUDED` in `watch/rowcounts.py` and can be added back there.
+
+**Header check.** The first line must name the key columns. That is checked only for the 23 tables whose key is known (from the earlier recon). The other tables are counted without the header test; their key columns are not in any file we can read.
+
+**Size and time (measured 12/16 on the laptop).** The 142 tables hold 20,799 files, about 312 GB. Reading the share ran at about 6 MB/s, so the first full count would take about 14 hours on the laptop. The count runs inside the window and saves its progress, so a night that stops early keeps its work and the next night continues. Expect the first few nights to show "not reached" or "not final" for many tables. The VM's read speed is not measured yet; it is the first thing the trial measures. Manual seeding: `python tools\run_row_counts.py --dry-run --stop 23:50` (or a longer window on a day with no other work on the VM).
 
 ## When it runs and what "not final" means
 
@@ -66,7 +72,8 @@ The read-only connection is the machine setting `ERIC_READ_CONN` (the same one t
 
 ## Open points (decide before turning it on for real)
 
-- Registry tables outside the 23: the registry also holds names such as CLARITY_DEP_2, AVAILABILITY and CLARITY_TDL_TRAN (the tracker rows ETL-061 to ETL-063). They are listed in the mail but not compared, because the table list needs their file tokens and key columns.
+- Tables outside the list: 24 SFTP folders are not in the pasted list (for example the dimension files such as PatientDim and EncounterFact, ARPB_TRANSACTIONS2 and ARPB_TRANSACTIONS3, CLARITY_TDL_AGE, CLARITY_MEDICATION, CLARITY_UCL). They are not compared until we know whether they are loaded into PROD.
+- Registry tables not in the list are listed in the mail, not compared.
 - Column names: the SQL uses the registry and audit columns the ETL writes (`file_name`, `status`, `source_rows`, `final_rows`, `last_updated`, `processed_at`, `id`) and `COUNT_BIG(*)` on the PROD table. The first `--check-connection` and `--dry-run` confirm them.
 - File retention: a file that is in the registry but gone from both folders is a mismatch. If the downloader deletes old files on purpose, say so and this becomes an expected case.
 - The timing of night loads: the check stops at 22:30. Tables that are still loading then are reported as not final, and the next evening covers them.

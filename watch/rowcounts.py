@@ -49,33 +49,155 @@ UNREADABLE = "unreadable"
 class TableSpec:
     token: str  # file token: MDN__<token>__ and MDN_FULL__<token>__ folders and file names
     prod_table: str  # the table the ETL merges into
-    key: Tuple[str, ...]  # key column names, used only to recognise the header line
+    key: Tuple[str, ...]  # key column names, used only to recognise the header line; empty = header not checked
 
+
+# Left out for now (last loaded long ago, so they will not match): CLARITY_DEP_2 (last 2026-11-11); CLARITY_TDL_TRAN (last 2026-08-19); dbo.PLAN_GRP_BEN_PLAN (last 2026-06-09); HSP_ACCOUNT (last 2026-06-09); ZC_OTHER_COMMUNIC (last 2026-11-11).
+EXCLUDED = ("CLARITY_DEP_2", "CLARITY_TDL_TRAN", "dbo.PLAN_GRP_BEN_PLAN", "HSP_ACCOUNT", "ZC_OTHER_COMMUNIC")
 
 TABLES: Tuple[TableSpec, ...] = (
+    TableSpec("ACCOUNT", "ACCOUNT", ()),
+    TableSpec("ALERT", "ALERT", ()),
+    TableSpec("ALT_COM_ACTION", "ALT_COM_ACTION", ()),
+    TableSpec("ALT_HISTORY", "ALT_HISTORY", ()),
+    TableSpec("ALT_HISTORY_2", "ALT_HISTORY_2", ()),
+    TableSpec("APPT_COMPLETE_STAT", "APPT_COMPLETE_STAT", ()),
+    TableSpec("ARPB_AGING_HISTORY", "ARPB_AGING_HISTORY", ()),
+    TableSpec("ARPB_VISITS", "ARPB_VISITS", ()),
+    TableSpec("AVAILABILITY", "AVAILABILITY", ()),
+    TableSpec("BDC_INFO", "BDC_INFO", ()),
+    TableSpec("BILL_AREA", "BILL_AREA", ()),
     TableSpec("CHG_REVIEW_DX", "CHG_REVIEW_DX", ("TAR_ID", "LINE")),
     TableSpec("CHG_REVIEW_MODS", "CHG_REVIEW_MODS", ("TAR_ID", "LINE_COUNT", "MOD_LINE_COUNT")),
+    TableSpec("CLARITY_CARRIER", "CLARITY_CARRIER", ()),
     TableSpec("CLARITY_COMPONENT", "CLARITY_COMPONENT", ("COMPONENT_ID",)),
-    TableSpec("CLARITY_DEP", "MDN_CLARITY_DEP", ("DEPARTMENT_ID",)),
-    TableSpec("CLARITY_EAP", "MDN_CLARITY_EAP", ("PROC_ID",)),
+    TableSpec("CLARITY_EAP_2", "CLARITY_EAP_2", ()),
     TableSpec("CLARITY_EDG", "CLARITY_EDG", ("DX_ID",)),
+    TableSpec("CLARITY_EPG", "CLARITY_EPG", ()),
     TableSpec("CLARITY_EPM", "CLARITY_EPM", ("PAYOR_ID",)),
-    TableSpec("CLARITY_LOC", "MDN_CLARITY_LOC", ("LOC_ID",)),
+    TableSpec("CLARITY_EPP", "CLARITY_EPP", ()),
+    TableSpec("CLARITY_EPP_2", "CLARITY_EPP_2", ()),
+    TableSpec("CLARITY_FC", "CLARITY_FC", ()),
+    TableSpec("CLARITY_HM_TOPIC", "CLARITY_HM_TOPIC", ()),
+    TableSpec("CLARITY_IMMUNZATN", "CLARITY_IMMUNZATN", ()),
+    TableSpec("CLARITY_LLB", "CLARITY_LLB", ()),
+    TableSpec("CLARITY_LOB", "CLARITY_LOB", ()),
+    TableSpec("CLARITY_LWS", "CLARITY_LWS", ()),
+    TableSpec("CLARITY_POS", "CLARITY_POS", ()),
     TableSpec("CLARITY_PRC", "CLARITY_PRC", ("PRC_ID",)),
+    TableSpec("CLARITY_RMC", "CLARITY_RMC", ()),
+    TableSpec("CLARITY_SA", "CLARITY_SA", ()),
+    TableSpec("CL_LGL_NOADD_SING", "CL_LGL_NOADD_SING", ()),
+    TableSpec("CL_LGL_OVRTME_SING", "CL_LGL_OVRTME_SING", ()),
+    TableSpec("CL_UB_REV_CODE", "CL_UB_REV_CODE", ()),
     TableSpec("COVERAGE", "COVERAGE", ("COVERAGE_ID",)),
+    TableSpec("COVERAGE_2", "COVERAGE_2", ()),
+    TableSpec("COVERAGE_MEMBER_LIST", "COVERAGE_MEMBER_LIST", ()),
+    TableSpec("COVERAGE_MEM_LIST_REPL", "COVERAGE_MEM_LIST_REPL", ()),
+    TableSpec("EDP_PROC_CAT_INFO", "EDP_PROC_CAT_INFO", ()),
     TableSpec("ED_PAT_STATUS", "ED_PAT_STATUS", ("INPATIENT_DATA_ID", "LINE")),
+    TableSpec("EOW_RESULTNOTE_ORD", "EOW_RESULTNOTE_ORD", ()),
+    TableSpec("FIN_DIV", "FIN_DIV", ()),
+    TableSpec("FIN_SUBDIV", "FIN_SUBDIV", ()),
+    TableSpec("F_SCHED_APPT_STATS", "F_SCHED_APPT_STATS", ()),
     TableSpec("HNO_INFO", "HNO_INFO", ("NOTE_ID",)),
     TableSpec("HNO_NOTE_TEXT", "HNO_NOTE_TEXT", ("NOTE_CSN_ID", "LINE")),
+    TableSpec("HSP_ACCT_CLAR_SWAP", "HSP_ACCT_CLAR_SWAP", ()),
+    TableSpec("IB_MESSAGES", "IB_MESSAGES", ()),
+    TableSpec("IB_MSSG_STAT_AUDIT", "IB_MSSG_STAT_AUDIT", ()),
+    TableSpec("IB_NOTES", "IB_NOTES", ()),
+    TableSpec("IB_RECEIVER", "IB_RECEIVER", ()),
+    TableSpec("IB_RSLTS_MSSG_ORDS", "IB_RSLTS_MSSG_ORDS", ()),
+    TableSpec("IB_RTF_NOTES", "IB_RTF_NOTES", ()),
+    TableSpec("IDENTITY_ID", "IDENTITY_ID", ()),
+    TableSpec("IDENTITY_ID_TYPE", "IDENTITY_ID_TYPE", ()),
+    TableSpec("IMMUNE", "IMMUNE", ()),
+    TableSpec("IP_FLWSHT_MEAS", "IP_FLWSHT_MEAS", ()),
+    TableSpec("IP_FLWSHT_REC", "IP_FLWSHT_REC", ()),
     TableSpec("ARPB_TRANSACTIONS", "MDN_ARPB_TRANSACTIONS", ("TX_ID",)),
+    TableSpec("CLARITY_DEP", "MDN_CLARITY_DEP", ("DEPARTMENT_ID",)),
+    TableSpec("CLARITY_EAP", "MDN_CLARITY_EAP", ("PROC_ID",)),
+    TableSpec("CLARITY_EMP", "MDN_CLARITY_EMP", ("USER_ID",)),
+    TableSpec("CLARITY_LOC", "MDN_CLARITY_LOC", ("LOC_ID",)),
     TableSpec("CLARITY_SER", "MDN_CLARITY_SER", ("PROV_ID",)),
+    TableSpec("F_SCHED_APPT", "MDN_F_SCHED_APPT", ()),
+    TableSpec("HSP_ACCOUNT", "MDN_HSP_ACCOUNT", ()),
     TableSpec("ORDER_PROC", "MDN_ORDER_PROC", ("ORDER_PROC_ID",)),
-    TableSpec("ORDER_RESULTS", "ORDER_RESULTS", ("ORDER_PROC_ID", "ORD_DATE_REAL", "LINE")),
-    TableSpec("PAT_ENC", "MDN_PAT_ENC", ("PAT_ENC_CSN_ID",)),
-    TableSpec("PAT_ENC_DX", "PAT_ENC_DX", ("PAT_ENC_CSN_ID", "LINE")),
     TableSpec("PATIENT", "MDN_PATIENT", ("PAT_ID",)),
+    TableSpec("PAT_ENC", "MDN_PAT_ENC", ("PAT_ENC_CSN_ID",)),
+    TableSpec("MYC_MESG", "MYC_MESG", ()),
+    TableSpec("MYC_MESG_RTF_TEXT", "MYC_MESG_RTF_TEXT", ()),
+    TableSpec("ORDER_INSTANTIATED", "ORDER_INSTANTIATED", ()),
+    TableSpec("ORDER_MED", "ORDER_MED", ()),
+    TableSpec("ORDER_PROC_2", "ORDER_PROC_2", ()),
+    TableSpec("ORDER_RESULTS", "ORDER_RESULTS", ("ORDER_PROC_ID", "ORD_DATE_REAL", "LINE")),
+    TableSpec("OTHER_COMMUNCTN", "OTHER_COMMUNCTN", ()),
+    TableSpec("PATIENT_3", "PATIENT_3", ()),
+    TableSpec("PATIENT_4", "PATIENT_4", ()),
+    TableSpec("PAT_ACCT_CVG", "PAT_ACCT_CVG", ()),
+    TableSpec("PAT_CVG_FILE_ORDER", "PAT_CVG_FILE_ORDER", ()),
+    TableSpec("PAT_ENC_DX", "PAT_ENC_DX", ("PAT_ENC_CSN_ID", "LINE")),
+    TableSpec("PAT_INIT_CANC", "PAT_INIT_CANC", ()),
+    TableSpec("PLAN_GRP_BEN_PLAN", "PLAN_GRP_BEN_PLAN", ()),
+    TableSpec("PLAN_GRP_OT", "PLAN_GRP_OT", ()),
     TableSpec("PRE_AR_CHG", "PRE_AR_CHG", ("TAR_ID", "CHARGE_LINE")),
     TableSpec("PRE_AR_CHG_2", "PRE_AR_CHG_2", ("TAR_ID", "CHARGE_LINE")),
-    TableSpec("CLARITY_EMP", "MDN_CLARITY_EMP", ("USER_ID",)),
+    TableSpec("PRE_AR_CODE_ASST_POT_DX", "PRE_AR_CODE_ASST_POT_DX", ()),
+    TableSpec("PRE_AR_CODE_ASST_POT_PX", "PRE_AR_CODE_ASST_POT_PX", ()),
+    TableSpec("PROV_INIT_CANC", "PROV_INIT_CANC", ()),
+    TableSpec("REFERRAL", "REFERRAL", ()),
+    TableSpec("REFERRAL_DX", "REFERRAL_DX", ()),
+    TableSpec("REFERRAL_SOURCE", "REFERRAL_SOURCE", ()),
+    TableSpec("ROSTER_PERIOD", "ROSTER_PERIOD", ()),
+    TableSpec("SCHED_ORDERS_WQ_ITEMS", "SCHED_ORDERS_WQ_ITEMS", ()),
+    TableSpec("SERVICE_AREA_ID", "SERVICE_AREA_ID", ()),
+    TableSpec("ZC_ACCOUNT_TYPE", "ZC_ACCOUNT_TYPE", ()),
+    TableSpec("ZC_ACCT_BASECLS_HA", "ZC_ACCT_BASECLS_HA", ()),
+    TableSpec("ZC_ADJUSTMENT_CAT", "ZC_ADJUSTMENT_CAT", ()),
+    TableSpec("ZC_ALRT_SP_OVR_RSN", "ZC_ALRT_SP_OVR_RSN", ()),
+    TableSpec("ZC_APPT_BLOCK", "ZC_APPT_BLOCK", ()),
+    TableSpec("ZC_APPT_CONF_STAT", "ZC_APPT_CONF_STAT", ()),
+    TableSpec("ZC_APPT_STATUS", "ZC_APPT_STATUS", ()),
+    TableSpec("ZC_BILLING_CAT", "ZC_BILLING_CAT", ()),
+    TableSpec("ZC_BPA_DISPLAY_MODE", "ZC_BPA_DISPLAY_MODE", ()),
+    TableSpec("ZC_CANCEL_REASON", "ZC_CANCEL_REASON", ()),
+    TableSpec("ZC_CENTER", "ZC_CENTER", ()),
+    TableSpec("ZC_DEBIT_OR_CREDIT", "ZC_DEBIT_OR_CREDIT", ()),
+    TableSpec("ZC_DEP_SPECIALTY", "ZC_DEP_SPECIALTY", ()),
+    TableSpec("ZC_DISP_ENC_TYPE", "ZC_DISP_ENC_TYPE", ()),
+    TableSpec("ZC_ECHKIN_STEP_STAT", "ZC_ECHKIN_STEP_STAT", ()),
+    TableSpec("ZC_ED_PAT_STATUS", "ZC_ED_PAT_STATUS", ()),
+    TableSpec("ZC_ES_AUDIT_ACTION", "ZC_ES_AUDIT_ACTION", ()),
+    TableSpec("ZC_ES_AUDIT_FROM", "ZC_ES_AUDIT_FROM", ()),
+    TableSpec("ZC_FINANCIAL_CLASS", "ZC_FINANCIAL_CLASS", ()),
+    TableSpec("ZC_FIN_CLASS", "ZC_FIN_CLASS", ()),
+    TableSpec("ZC_HELD_REASON", "ZC_HELD_REASON", ()),
+    TableSpec("ZC_HMT_DUE_STATUS", "ZC_HMT_DUE_STATUS", ()),
+    TableSpec("ZC_IMPORTANCE_LVL", "ZC_IMPORTANCE_LVL", ()),
+    TableSpec("ZC_LAB_STATUS", "ZC_LAB_STATUS", ()),
+    TableSpec("ZC_LANGUAGE", "ZC_LANGUAGE", ()),
+    TableSpec("ZC_LGL_ACTION", "ZC_LGL_ACTION", ()),
+    TableSpec("ZC_MSG_TYPE", "ZC_MSG_TYPE", ()),
+    TableSpec("ZC_MYCHART_STATUS", "ZC_MYCHART_STATUS", ()),
+    TableSpec("ZC_ORDER_STATUS", "ZC_ORDER_STATUS", ()),
+    TableSpec("ZC_ORDER_TYPE", "ZC_ORDER_TYPE", ()),
+    TableSpec("ZC_PHONE_REM_STAT", "ZC_PHONE_REM_STAT", ()),
+    TableSpec("ZC_POS_TYPE", "ZC_POS_TYPE", ()),
+    TableSpec("ZC_PROCEDURE_TYPE", "ZC_PROCEDURE_TYPE", ()),
+    TableSpec("ZC_PROD_TYPE", "ZC_PROD_TYPE", ()),
+    TableSpec("ZC_RECIPIENT", "ZC_RECIPIENT", ()),
+    TableSpec("ZC_RFL_STATUS", "ZC_RFL_STATUS", ()),
+    TableSpec("ZC_ROSTER_IDENTIFIER", "ZC_ROSTER_IDENTIFIER", ()),
+    TableSpec("ZC_SELF_INS", "ZC_SELF_INS", ()),
+    TableSpec("ZC_SEX", "ZC_SEX", ()),
+    TableSpec("ZC_SPECIALTY", "ZC_SPECIALTY", ()),
+    TableSpec("ZC_SPECIAL_PROC_TY", "ZC_SPECIAL_PROC_TY", ()),
+    TableSpec("ZC_STATE", "ZC_STATE", ()),
+    TableSpec("ZC_STATUS", "ZC_STATUS", ()),
+    TableSpec("ZC_TRAN_TYPE", "ZC_TRAN_TYPE", ()),
+    TableSpec("ZC_UNAVAIL_REASON", "ZC_UNAVAIL_REASON", ()),
+    TableSpec("ZC_USER_PLATFORM", "ZC_USER_PLATFORM", ()),
+    TableSpec("ZC_WAS_FILTERED", "ZC_WAS_FILTERED", ()),
 )
 
 
@@ -89,7 +211,7 @@ def valid_tables(specs: Sequence[TableSpec] = TABLES) -> List[str]:
         if s.token in seen:
             problems.append(f"duplicate table token: {s.token}")
         seen.add(s.token)
-        if not s.key or not all(NAME_RE.match(k) for k in s.key):
+        if not all(NAME_RE.match(k) for k in s.key):  # an empty key is allowed: the header is then not checked
             problems.append(f"bad key column in table list: {s.token}")
     return problems
 
@@ -117,7 +239,9 @@ def count_lines(lines: Iterable[str], key: Sequence[str]) -> Count:
     tab = "\t" in first
     sep = "\t" if tab else "|"
     header = [h.strip() for h in first.rstrip("\r\n").split(sep)]
-    header_ok = bool(key) and all(k in header for k in key)
+    header_ok = (not key) or all(
+        k in header for k in key
+    )  # no key known for the table: nothing to check the header against
     if tab:
         reader = csv.reader((ln.replace("\x00", "") for ln in itertools.chain([first], it)), delimiter="\t")
         next(reader, None)  # the header
@@ -164,11 +288,14 @@ class CountCache:
             "header_ok": c.header_ok,
         }
 
-    def save(self, keep: Iterable[Path]) -> None:
+    def save(self, keep: Optional[Iterable[Path]] = None) -> None:
+        """Write the cache. With keep, entries for files no longer listed are dropped; without it, nothing is dropped
+        (used between passes, so a run cut short by the stop time keeps what it counted)."""
         if self.path is None:
             return
-        live = {str(p) for p in keep}
-        self.items = {k: v for k, v in self.items.items() if k in live}
+        if keep is not None:
+            live = {str(p) for p in keep}
+            self.items = {k: v for k, v in self.items.items() if k in live}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.items, sort_keys=True), encoding="utf-8")

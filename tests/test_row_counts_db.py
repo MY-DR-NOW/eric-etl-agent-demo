@@ -216,10 +216,30 @@ class DailyLoopTests(unittest.TestCase):
 
         with mock.patch.object(run, "check_table", side_effect=fake_check):
             results = run.run_daily(self.cfg, object(), self.root, rc.CountCache(None), now_fn, sleep)
-        self.assertEqual(len(results), 23)
+        self.assertEqual(len(results), len(rc.TABLES))
         self.assertTrue(all(r.status == rc.NOT_FINAL for r in results.values()))
         self.assertLessEqual(clock["now"], NOW.replace(hour=22, minute=30) + timedelta(minutes=1))
-        self.assertGreater(len(calls), 23)  # a second and later pass happened
+        self.assertGreater(len(calls), len(rc.TABLES))  # a second and later pass happened
+
+    def test_a_run_cut_short_by_the_stop_time_says_which_tables_were_not_reached(self):
+        clock = {"now": NOW.replace(hour=18, minute=30)}
+
+        def now_fn():
+            return clock["now"]
+
+        def sleep(sec):
+            clock["now"] = clock["now"] + timedelta(seconds=sec)
+
+        def fake_check(spec, conn, cfg, root, cache, now):
+            clock["now"] = clock["now"] + timedelta(minutes=2)
+            return rc.judge(spec, [], {}, {}, [], 0)
+
+        with mock.patch.object(run, "check_table", side_effect=fake_check):
+            results = run.run_daily(self.cfg, object(), self.root, rc.CountCache(None), now_fn, sleep, stop_at="18:40")
+        reached = [r for r in results.values() if "not reached" not in " ".join(r.reasons)]
+        self.assertGreater(len(reached), 0)
+        self.assertLess(len(reached), len(rc.TABLES))
+        self.assertTrue(any("not reached before the stop time" in " ".join(r.reasons) for r in results.values()))
 
     def test_switched_off_does_nothing(self):
         with mock.patch.object(run.db, "connect") as conn:
