@@ -273,7 +273,19 @@ class ConfigTests(unittest.TestCase):
 class NamesAndTextTests(unittest.TestCase):
     def test_table_list_is_safe_and_complete(self):
         self.assertEqual(rc.valid_tables(), [])
-        self.assertEqual(len(rc.TABLES), 23)
+        self.assertEqual(len(rc.TABLES), 142)
+        tokens = {s.token for s in rc.TABLES}
+        prods = {s.prod_table for s in rc.TABLES}
+        for stale in rc.EXCLUDED:
+            self.assertNotIn(stale, prods)
+        self.assertEqual(len(rc.EXCLUDED), 5)
+        self.assertIn("MDN_CLARITY_EMP", prods)
+        self.assertIn("F_SCHED_APPT", tokens)
+
+    def test_a_table_without_a_known_key_is_counted_without_the_header_test(self):
+        c = rc.count_lines(["ID\tNAME\n", "1\ta\n"], ())
+        self.assertEqual(c.rows, 1)
+        self.assertTrue(c.header_ok)
 
     def test_bad_table_name_is_refused(self):
         with self.assertRaises(ValueError):

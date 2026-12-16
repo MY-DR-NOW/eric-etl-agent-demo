@@ -21,7 +21,7 @@ import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable, Dict, Optional, Sequence
+from typing import Callable, Dict, Optional, Sequence, Set
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -74,6 +74,10 @@ def check_table(
     return rc.judge(spec, files, rc.fold(reg_after), rc.fold(aud_rows), reg_rows, prod)
 
 
+def _not_reached(spec: rc.TableSpec, why: str) -> rc.TableResult:
+    return rc.TableResult(spec.token, spec.prod_table, rc.NOT_FINAL, (why,), 0, 0, 0, 0, None, None)
+
+
 def run_daily(
     cfg: rc.Config,
     conn: object,
@@ -81,20 +85,30 @@ def run_daily(
     cache: rc.CountCache,
     now_fn: Callable[[], datetime] = datetime.now,
     sleep: Callable[[float], None] = time.sleep,
+    stop_at: Optional[str] = None,
 ) -> Dict[str, rc.TableResult]:
-    """Check every table, then keep checking the ones that are not final until the stop time."""
+    """Check every table, then keep checking the ones that are not final until the stop time. The count cache is saved as
+    the run goes, so a run cut short by the stop time keeps its work for the next night."""
     day = now_fn()
     start = rc.at_time(day, cfg.start)
-    stop = rc.at_time(day, cfg.stop)
+    stop = rc.at_time(day, stop_at or cfg.stop)
     if now_fn() < start:
         log(f"waiting until {cfg.start}")
         sleep(max(0.0, (start - now_fn()).total_seconds()))
     results: Dict[str, rc.TableResult] = {}
     pending = list(rc.TABLES)
     while True:
-        now = now_fn()
+        reached: Set[str] = set()
+        for n, spec in enumerate(pending, 1):
+            if now_fn() >= stop:
+                break
+            results[spec.token] = check_table(spec, conn, cfg, root, cache, now_fn())
+            reached.add(spec.token)
+            if n % 10 == 0:
+                cache.save()
         for spec in pending:
-            results[spec.token] = check_table(spec, conn, cfg, root, cache, now)
+            if spec.token not in reached:
+                results[spec.token] = _not_reached(spec, "not reached before the stop time")
         pending = [s for s in pending if results[s.token].status == rc.NOT_FINAL]
         if not pending:
             break
@@ -208,8 +222,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument("--config", type=Path, default=Path(os.environ.get("ERIC_ROWCOUNT_CONFIG", str(DEFAULT_CONFIG))))
     ap.add_argument("--check-connection", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--stop", help="HH:MM: stop time for this run only (for a manual count of the first full pass)")
     a = ap.parse_args(argv)
     now = datetime.now()
+    if a.stop is not None:
+        try:
+            datetime.strptime(a.stop, "%H:%M")
+        except ValueError:
+            log("--stop must be HH:MM")
+            return 2
 
     problems = rc.valid_tables()
     if problems:
@@ -243,7 +264,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return fail(cfg, e.kind, now, a.dry_run)
     try:
         cache = rc.CountCache(CACHE_FILE)
-        results = run_daily(cfg, conn, Path(cfg.sftp_root), cache)
+        results = run_daily(cfg, conn, Path(cfg.sftp_root), cache, stop_at=a.stop)
         known = {s.prod_table for s in rc.TABLES}
         try:
             extra = sorted(db.registry_table_names(conn) - known)
