@@ -1,0 +1,265 @@
+"""Daily row counts: the read-only SQL, the connection errors, the per-table read and the day's loop.
+
+No real database: a fake connection answers the three queries by their text. The SFTP side uses files in a temp folder.
+"""
+
+import os
+import re
+import sys
+import tempfile
+import types
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from tools import rowcount_db as db  # noqa: E402
+from tools import run_row_counts as run  # noqa: E402
+from watch import rowcounts as rc  # noqa: E402
+
+NOW = datetime(2026, 12, 16, 19, 0, 0)
+FORBIDDEN = re.compile(r"\b(INSERT|UPDATE|DELETE|MERGE|DROP|ALTER|CREATE|TRUNCATE|EXEC|EXECUTE|GRANT)\b", re.IGNORECASE)
+
+
+class SqlTextTests(unittest.TestCase):
+    def test_every_statement_is_a_single_select(self):
+        for sql in (db.REGISTRY_SQL, db.AUDIT_SQL, db.REGISTRY_TABLES_SQL, db.prod_count_sql("MDN_PATIENT")):
+            self.assertTrue(sql.lstrip().upper().startswith("SELECT"), sql)
+            self.assertIsNone(FORBIDDEN.search(sql), sql)
+            self.assertNotIn(";", sql)
+
+    def test_values_are_parameters_not_text(self):
+        self.assertEqual(db.REGISTRY_SQL.count("?"), 1)
+        self.assertEqual(db.AUDIT_SQL.count("?"), 1)
+        self.assertIn("ESCAPE '\\'", db.REGISTRY_SQL)
+
+    def test_prod_table_name_is_checked_before_it_goes_into_sql(self):
+        with self.assertRaises(ValueError):
+            db.prod_count_sql("PATIENT; DROP TABLE x")
+        self.assertEqual(db.prod_count_sql("MDN_PATIENT"), "SELECT COUNT_BIG(*) FROM dbo.MDN_PATIENT")
+
+
+class FakeCursor:
+    def __init__(self, conn):
+        self.conn = conn
+        self.rows = []
+
+    def execute(self, sql, params=()):
+        self.conn.calls.append((sql, tuple(params)))
+        if self.conn.fail_on and self.conn.fail_on in sql:
+            raise RuntimeError("server Z123 refused the login")  # must never reach the caller's text
+        if "ETL_FILE_REGISTRY WHERE" in sql:
+            self.rows = self.conn.registry_now()
+        elif "ETL_AUDIT_LOG" in sql:
+            self.rows = self.conn.audit
+        elif "COUNT_BIG" in sql:
+            self.rows = [(self.conn.prod,)]
+        else:
+            self.rows = [("T",)]
+
+    def fetchall(self):
+        return self.rows
+
+    def close(self):
+        pass
+
+
+class FakeConn:
+    def __init__(self, registry, audit, prod, moving=False, fail_on=None):
+        self.registry = registry
+        self.audit = audit
+        self.prod = prod
+        self.moving = moving
+        self.fail_on = fail_on
+        self.calls = []
+        self.reads = 0
+
+    def registry_now(self):
+        self.reads += 1
+        if self.moving and self.reads == 2:  # the second registry read sees a different row
+            return [(r[0], r[1], "IN_PROGRESS", None, None, r[5]) for r in self.registry]
+        return self.registry
+
+    def cursor(self):
+        return FakeCursor(self)
+
+    def close(self):
+        pass
+
+
+def reg_row(rid, name, status, src, final, stamp):
+    return (rid, name, status, src, final, stamp)
+
+
+class ReadTests(unittest.TestCase):
+    def test_registry_and_audit_rows_map_to_load_rows(self):
+        conn = FakeConn(
+            [reg_row(1, "MDN__T__a.txt", "SUCCESS", 3, 3, NOW)], [reg_row(9, "MDN__T__a.txt", "SUCCESS", 3, 3, NOW)], 3
+        )
+        rows = db.registry_rows(conn, "T")
+        self.assertEqual((rows[0].file_name, rows[0].status, rows[0].source_rows), ("MDN__T__a.txt", "SUCCESS", 3))
+        self.assertEqual(db.prod_rows(conn, "T"), 3)
+        self.assertEqual(conn.calls[0][1], ("%\\_\\_T\\_\\_%",))
+
+    def test_query_error_is_reported_by_kind_only(self):
+        conn = FakeConn([], [], 0, fail_on="ETL_AUDIT_LOG")
+        with self.assertRaises(db.DbError) as cm:
+            db.audit_rows(conn, "T")
+        self.assertEqual(cm.exception.kind, "query failed")
+        self.assertNotIn("Z123", str(cm.exception))
+
+    def test_connect_without_driver_and_login_failure_say_only_a_kind(self):
+        with mock.patch.object(db.importlib, "import_module", side_effect=ImportError("pyodbc")):
+            with self.assertRaises(db.DbError) as cm:
+                db.connect("text")
+        self.assertIn("driver missing", cm.exception.kind)
+
+        fake = types.SimpleNamespace(connect=mock.Mock(side_effect=Exception("server Z123 login refused")))
+        with mock.patch.object(db.importlib, "import_module", return_value=fake):
+            with self.assertRaises(db.DbError) as cm2:
+                db.connect("text")
+        self.assertEqual(cm2.exception.kind, "login failed")
+        self.assertNotIn("Z123", str(cm2.exception))
+
+    def test_snapshot_detects_a_moved_registry(self):
+        a = db.registry_rows(FakeConn([reg_row(1, "x", "SUCCESS", 1, 1, NOW)], [], 0), "T")
+        b = db.registry_rows(FakeConn([reg_row(1, "x", "IN_PROGRESS", None, None, NOW)], [], 0), "T")
+        self.assertNotEqual(db.snapshot(a), db.snapshot(b))
+
+
+def _write_table(root: Path, spec: rc.TableSpec, rows: int, name: str = "MDN__T__a.txt") -> Path:
+    folder = root / f"MDN__{spec.token}"
+    folder.mkdir(parents=True, exist_ok=True)
+    p = folder / name
+    p.write_text("ID\tX\n" + "".join(f"{i}\tv\n" for i in range(rows)), encoding="utf-8")
+    old = (NOW - timedelta(days=2)).timestamp()
+    os.utime(p, (old, old))
+    return p
+
+
+class CheckTableTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.spec = rc.TableSpec("T", "T", ("ID",))
+        self.cfg = rc.parse_config({"enabled": False, "sftp_root": "x"})
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_matching_table_is_ok(self):
+        _write_table(self.root, self.spec, 3)
+        stamp = NOW - timedelta(days=2)
+        conn = FakeConn(
+            [reg_row(1, "MDN__T__a.txt", "SUCCESS", 3, 3, stamp)],
+            [reg_row(1, "MDN__T__a.txt", "SUCCESS", 3, 3, stamp)],
+            3,
+        )
+        r = run.check_table(self.spec, conn, self.cfg, self.root, rc.CountCache(None), NOW)
+        self.assertEqual(r.status, rc.OK)
+        self.assertEqual((r.sftp_rows, r.registry_source, r.prod_rows), (3, 3, 3))
+
+    def test_one_missing_row_is_a_mismatch(self):
+        _write_table(self.root, self.spec, 4)
+        stamp = NOW - timedelta(days=2)
+        conn = FakeConn(
+            [reg_row(1, "MDN__T__a.txt", "SUCCESS", 3, 3, stamp)],
+            [reg_row(1, "MDN__T__a.txt", "SUCCESS", 3, 3, stamp)],
+            3,
+        )
+        r = run.check_table(self.spec, conn, self.cfg, self.root, rc.CountCache(None), NOW)
+        self.assertEqual(r.status, rc.MISMATCH)
+        self.assertTrue(any("sftp 4, registry 3" in x for x in r.reasons))
+
+    def test_registry_that_moves_during_the_read_is_not_final(self):
+        _write_table(self.root, self.spec, 3)
+        stamp = NOW - timedelta(days=2)
+        conn = FakeConn([reg_row(1, "MDN__T__a.txt", "SUCCESS", 3, 3, stamp)], [], 3, moving=True)
+        r = run.check_table(self.spec, conn, self.cfg, self.root, rc.CountCache(None), NOW)
+        self.assertEqual(r.status, rc.NOT_FINAL)
+
+    def test_database_error_makes_only_that_table_an_error(self):
+        conn = FakeConn([], [], 0, fail_on="ETL_AUDIT_LOG")
+        r = run.check_table(self.spec, conn, self.cfg, self.root, rc.CountCache(None), NOW)
+        self.assertEqual(r.status, rc.ERROR)
+        self.assertTrue(any("query failed" in x for x in r.reasons))
+
+
+class DailyLoopTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.cfg = rc.parse_config({"enabled": True, "sftp_root": str(self.root), "recipients": ["a@b.org"]})
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_not_final_tables_are_checked_again_until_stop_then_the_loop_ends(self):
+        clock = {"now": NOW.replace(hour=18, minute=30)}
+        slept = []
+
+        def now_fn():
+            return clock["now"]
+
+        def sleep(sec):
+            slept.append(sec)
+            clock["now"] = clock["now"] + timedelta(seconds=sec)
+
+        calls = []
+
+        def fake_check(spec, conn, cfg, root, cache, now):
+            calls.append(now)
+            return rc.judge(spec, [], {}, {}, [rc.LoadRow(1, spec.token, "PENDING", None, None, now)], 0)
+
+        with mock.patch.object(run, "check_table", side_effect=fake_check):
+            results = run.run_daily(self.cfg, object(), self.root, rc.CountCache(None), now_fn, sleep)
+        self.assertEqual(len(results), 23)
+        self.assertTrue(all(r.status == rc.NOT_FINAL for r in results.values()))
+        self.assertLessEqual(clock["now"], NOW.replace(hour=22, minute=30) + timedelta(minutes=1))
+        self.assertGreater(len(calls), 23)  # a second and later pass happened
+
+    def test_switched_off_does_nothing(self):
+        with mock.patch.object(run.db, "connect") as conn:
+            with mock.patch.object(run, "CACHE_FILE", self.root / "c.json"):
+                code = run.main(["--config", str(self.root / "missing.json")])
+        self.assertEqual(code, 0)
+        conn.assert_not_called()
+
+    def test_check_connection_refuses_placeholder_root(self):
+        cfg_path = self.root / "row_counts.json"
+        cfg_path.write_text('{"enabled": false, "sftp_root": "SET ON THE VM x"}', encoding="utf-8")
+        with mock.patch.dict(os.environ, {"ERIC_READ_CONN": ""}):
+            code = run.main(["--config", str(cfg_path), "--check-connection"])
+        self.assertEqual(code, 2)
+
+
+class LauncherAndInstallerTests(unittest.TestCase):
+    def test_launcher_holds_no_server_names_or_shares(self):
+        text = (ROOT / "tools" / "run_row_counts.bat").read_text(encoding="utf-8")
+        self.assertNotIn("\\\\", text)
+        self.assertIsNone(re.search(r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}", text))
+        self.assertIn('if "%ERIC_EXIT%"=="1" set ERIC_EXIT=0', text)
+
+    def test_example_config_holds_no_real_path_or_address(self):
+        text = (ROOT / "vm" / "row_counts.example.json").read_text(encoding="utf-8")
+        self.assertNotIn("\\\\", text)
+        self.assertIn('"enabled": false', text)
+
+    def test_installer_registers_the_evening_task_and_expected_tasks_list_it(self):
+        ps = (ROOT / "vm" / "install_eric_vm.ps1").read_text(encoding="utf-8")
+        self.assertIn("'ERIC VM Row Counts'", ps)
+        self.assertIn("'6:30pm'", ps)
+        self.assertIn("-RestartCount 3", ps)
+        import json
+
+        names = [
+            t["name"] for t in json.loads((ROOT / "vm" / "expected_tasks.json").read_text(encoding="utf-8"))["tasks"]
+        ]
+        self.assertIn("ERIC VM Row Counts", names)
+
+
+if __name__ == "__main__":
+    unittest.main()
