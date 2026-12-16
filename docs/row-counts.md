@@ -1,0 +1,72 @@
+# Daily row counts (counts only)
+
+Every evening ERIC compares row counts for the 23 Epic tables in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. No key or patient value is read into a report or mail.
+
+## What is compared, and why not SFTP rows = PROD rows
+
+PROD is merged and de-duplicated by the ETL, so its count is the distinct-key count the ETL logs as `final_rows`. The SFTP files hold more rows than PROD for most tables (CLARITY_EMP: about 198,665 rows in files, 14,006 in PROD). A plain SFTP-to-PROD row test would alert every night. So each link is compared with its own counterpart:
+
+1. **Per file:** SFTP rows = the registry's latest SUCCESS `source_rows` = the audit's latest SUCCESS `source_rows`. The file must have a registry row and a successful audit row. Files in the `Old files` folder are counted too.
+2. **Per table:** the registry's source total = the audit's source total.
+3. **Per table:** PROD's count = the registry's latest SUCCESS `final_rows` (the ETL's own logged total).
+
+The SFTP row count follows the ETL's rule: the first line is the header, blank rows are skipped, tab files are read as CSV (a quoted line break is one row), NUL bytes are stripped.
+
+A distinct-key comparison (SFTP keys against PROD keys) needs key values read in memory. It is not in this check. It is the next step if counts are not enough.
+
+## When it runs and what "not final" means
+
+- Starts 18:30. Retries every 20 minutes until 22:30, then stops. The task time limit ends it by 23:00.
+- A table is **not final** (not compared yet, no alert for it) while a load is running or pending for it, a file is still being written, or a file arrived in the last 2 hours and is not in the registry yet. It is checked again at the next pass.
+- A table is **a mismatch** when a file has no registry row, a FAILED or other non-success status, a different count, a missing audit row, a header without the key columns, a file in the registry but not on SFTP, or a registry/audit/PROD difference.
+- The registry is read twice per table. If it changed in between, the table is not final.
+- A mail goes out every run: one line per table with the counts, the reasons for any mismatch, and what is still not final. The subject says ALERT when anything is off.
+
+## Switch and settings
+
+Nothing runs until `C:\ERIC_config\row_counts.json` has `"enabled": true`. Start from `vm/row_counts.example.json`. Fill in:
+
+- `sftp_root`: the network path of the SFTP downloads folder (the one that holds the MDN__ and MDN_FULL__ folders). Set on the VM only.
+- `recipients`: start with Amaan only. Add Vaibhavi after the first night has been read.
+
+The read-only connection is the machine setting `ERIC_READ_CONN` (the same one the registry-attempt read uses). Mail follows `watch\eric_mail.json`: in `file` mode the mail is written to `sandbox\mail` and not sent. It is sent only when that file says `send`.
+
+## Failure handling
+
+- A run that cannot start (settings, database login, driver, folder) exits 2. The task restarts it up to 3 times, 15 minutes apart, and each attempt mails the reason.
+- A run that finds mismatches exits 0 from the launcher, so it is not restarted. Its mail says which.
+- Start when available: if the VM was off at 18:30, the run starts when it is next on.
+- One run at a time (IgnoreNew).
+
+## Files
+
+- `watch/rowcounts.py`: the rules (counting, folds, verdicts, settings, mail text). No database, no mail.
+- `tools/rowcount_db.py`: the read-only SQL (SELECT only, values as parameters; errors by kind only).
+- `tools/run_row_counts.py`: the runner (the window, the retries, the report, the mail, `--check-connection`, `--dry-run`).
+- `tools/run_row_counts.bat`: the launcher the task runs.
+- `vm/row_counts.example.json`: the settings template.
+- `sandbox\rowcounts\`: reports (`report_<date>.json`), `last_run.json`, the per-file count cache.
+
+## Install and trial (Amaan, on the VM)
+
+1. Merge the PR and build a new package from main on the laptop (`python tools\make_vm_package.py`). Copy the zip and the installer to a folder outside `C:\ERIC`, as for the 12/16 install.
+2. Trial first, to a scratch folder with no tasks: `install_eric_vm.ps1 ... -Target C:\ERIC_trial -SkipTasks`. Delete the folder afterwards.
+3. Real install, as before. It registers `ERIC VM Row Counts` at 18:30. The check stays off until step 5.
+4. Driver, once: `python -m pip install pyodbc` in the VM's Python, and the Microsoft ODBC Driver 18 for SQL Server if it is not there already.
+5. Settings: create `C:\ERIC_config\row_counts.json` from the example with `"enabled": false`. Fill in `sftp_root` and the recipients (Amaan only).
+6. Connection check, from `C:\ERIC` (no mail, no counts):
+   `python tools\run_row_counts.py --check-connection`
+   Every line should say OK. A FAIL line says what is missing; nothing in it holds a server name.
+7. First full count, by hand, in the evening, with `"enabled": true` and the recipients still Amaan only:
+   `python tools\run_row_counts.py --dry-run`
+   It writes `sandbox\rowcounts\report_<date>.json` and sends no mail. The first run counts every SFTP file once, so it can take a long time. Later runs use the cache.
+8. Read the report with Amaan. Known gaps from the tracker (quote-bug tables, the files that failed at attempt 1, the stale row) will show as mismatches on the first run. That is expected, not new.
+9. When the first run reads right: set `"recipients"` to Amaan and Vaibhavi, and check that `eric_mail.json` says `send` (otherwise the mail stays in `sandbox\mail`).
+10. Check the task: `Get-ScheduledTask -TaskName 'ERIC VM Row Counts' | Get-ScheduledTaskInfo`.
+
+## Open points (decide before turning it on for real)
+
+- Registry tables outside the 23: the registry also holds names such as CLARITY_DEP_2, AVAILABILITY and CLARITY_TDL_TRAN (the tracker rows ETL-061 to ETL-063). They are listed in the mail but not compared, because the table list needs their file tokens and key columns.
+- Column names: the SQL uses the registry and audit columns the ETL writes (`file_name`, `status`, `source_rows`, `final_rows`, `last_updated`, `processed_at`, `id`) and `COUNT_BIG(*)` on the PROD table. The first `--check-connection` and `--dry-run` confirm them.
+- File retention: a file that is in the registry but gone from both folders is a mismatch. If the downloader deletes old files on purpose, say so and this becomes an expected case.
+- The timing of night loads: the check stops at 22:30. Tables that are still loading then are reported as not final, and the next evening covers them.
