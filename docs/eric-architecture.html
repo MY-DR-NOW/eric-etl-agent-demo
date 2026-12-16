@@ -93,7 +93,7 @@ granted by date. A normal morning should need no person. Track record so far: 28
 <text x="420" y="199" font-size="13" font-weight="700" fill="#1a202c">2  Judges: fixed rules, no model decides</text>
 <text x="420" y="218" font-size="11.5" fill="#2d3748">Morning Checker at 07:00, 07:20, 08:00, 12:00:</text>
 <text x="420" y="234" font-size="11.5" fill="#2d3748">PASS, WAIT, ANOMALY or FAIL, with the reason.</text>
-<text x="420" y="250" font-size="11.5" fill="#2d3748">Pulse every 15 min, eight cards: SFTP, Audit, Gate,</text>
+<text x="420" y="250" font-size="11.5" fill="#2d3748">Pulse every 5 min, eight cards: SFTP, Audit, Gate,</text>
 <text x="420" y="266" font-size="11.5" fill="#2d3748">Loads, Lock, Schema, Refresh, Format.</text>
 <text x="420" y="282" font-size="11.5" fill="#2d3748">Plus early warning (BEHIND) and column check (OFF).</text>
 <text x="420" y="298" font-size="11.5" fill="#2d3748">One alert per problem; its key stops repeat mail.</text>
@@ -127,7 +127,7 @@ granted by date. A normal morning should need no person. Track record so far: 28
 <rect x="900" y="176" width="320" height="98" rx="8" fill="#e6f4ea" stroke="#2f855a" stroke-width="1.5"/>
 <text x="910" y="195" font-size="13" font-weight="700" fill="#1a202c">Control Room and board</text>
 <text x="910" y="214" font-size="11.5" fill="#2d3748">Pages on the share, refreshed every 5 min,</text>
-<text x="910" y="230" font-size="11.5" fill="#2d3748">checked every 15: cards, timeline, reasoning,</text>
+<text x="910" y="230" font-size="11.5" fill="#2d3748">checked every 5: cards, timeline, reasoning,</text>
 <text x="910" y="246" font-size="11.5" fill="#2d3748">14-day strip, track record.</text>
 <rect x="1172.4" y="182" width="39.6" height="16" rx="8" fill="#2f855a"/>
 <text x="1192.2" y="194" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">LIVE</text>
@@ -172,7 +172,7 @@ granted by date. A normal morning should need no person. Track record so far: 28
 <table class=""><tr><th>Job</th><th>What it does</th><th>Where it lives</th><th>State</th></tr>
 <tr><td>Sense</td><td>Reads safe copies: audit log, ETL log (load list), lock, gate state, afternoon poller, downloader logs, file headers (off)</td><td>watch/events.py, watch/loads.py, tools/pulse_collect.py, tools/extract_load_log.py, tools/refresh_audit_copy.py</td><td>Live</td></tr>
 <tr><td>Judge: morning</td><td>Verdict PASS, WAIT, ANOMALY or FAIL at 07:00, 07:20, 08:00, 12:00 against recent days and recorded schedules</td><td>watch/checker.py, regimes.json, calendar.json, waivers.json</td><td>Live</td></tr>
-<tr><td>Judge: all day</td><td>Pulse: eight cards every 15 minutes, early warning (BEHIND), column check</td><td>watch/pulse.py, watch/forecast.py, pulse_rules.json (optional)</td><td>Live; column check off</td></tr>
+<tr><td>Judge: all day</td><td>Pulse: eight cards every 5 minutes, early warning (BEHIND), column check</td><td>watch/pulse.py, watch/forecast.py, pulse_rules.json (optional)</td><td>Live; column check off</td></tr>
 <tr><td>Remember</td><td>Decision log (append only), 14-day memory of earlier problems, Pulse history and state, scorecard outcomes</td><td>watch/decisions.py, watch/memory.py, sandbox/pulse/history.jsonl, state.json, shadow outcomes</td><td>Live; outcomes typed by a person</td></tr>
 <tr><td>Explain</td><td>Why, what to check, fix, owner, tracker ids; plain-words brief; optional model writers (template, DeepSeek, Claude) graded by plain rules</td><td>watch/runbook.py, runbook.json, watch/reporter.py, report.py, report_grader.py, tools/morning_brief.py</td><td>Live; template by default</td></tr>
 <tr><td>Propose</td><td>One playbook action per problem (7 actions); a person approves or rejects; nothing is carried out</td><td>watch/operator.py, playbook.json, watch/approvals.py</td><td>Advise mode only</td></tr>
@@ -239,7 +239,7 @@ ERIC has no database login, so it cannot see table contents or the team's succes
 <text x="1090" y="72" font-size="11" fill="#2d3748">if Look, Problem</text>
 <text x="1090" y="88" font-size="11" fill="#2d3748">or dead-man fail</text>
 <polyline points="1071,67 1081,67" fill="none" stroke="#475569" stroke-width="1.6" marker-end="url(#ah)"/>
-<text x="18" y="138" font-size="13" font-weight="700" fill="#1a202c">VM task ERIC VM Pulse (every 15 minutes, all day)</text>
+<text x="18" y="138" font-size="13" font-weight="700" fill="#1a202c">VM task ERIC VM Pulse (every 5 minutes, all day)</text>
 <rect x="18" y="146" width="190" height="66" rx="8" fill="#e7f1ff" stroke="#2b6cb0" stroke-width="1.5"/>
 <text x="26" y="165" font-size="12.5" font-weight="700" fill="#1a202c">Collect</text>
 <text x="26" y="184" font-size="11" fill="#2d3748">ETL log, lock, gate, poller,</text>
@@ -422,7 +422,7 @@ The playbook already lists the candidate actions: wait and re-poll, defer, quara
 <h2>8. What the finished ERIC should look like</h2>
 <div class="fig"><svg viewBox="0 0 1240 590" role="img" aria-label="Wireframe of what the finished ERIC Control Room should look like" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker></defs><rect x="8" y="8" width="1224" height="574" rx="12" fill="#fff" stroke="#94a3b8" stroke-width="2"/>
 <text x="24" y="40" font-size="20" font-weight="700" fill="#1a202c">ERIC Control Room</text>
-<text x="24" y="58" font-size="11" fill="#475569">Checked 08:32 MST · next check in 15 min · mail on · phone push off</text>
+<text x="24" y="58" font-size="11" fill="#475569">Checked 08:32 MST · next check in 5 min · mail on · phone push off</text>
 <rect x="980" y="22" width="240" height="40" rx="10" fill="#2f855a"/>
 <text x="1100" y="48" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">Overall: OK</text>
 <rect x="24" y="76" width="138" height="50" rx="6" fill="#fff" stroke="#e2e8f0"/>

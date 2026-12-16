@@ -23,5 +23,4 @@ From the next Pulse, each change of decision is a line in `sandbox/pulse/l3_dry_
 python tools\l3_compare.py --feed $feed
 ```
 
-A day marked EARLY means ERIC wanted to restore more than 15 minutes before the ETL did. ERIC checks every 15 minutes and the ETL's step every
-minute, so a gap up to 15 minutes is the checking rhythm, not a disagreement; acting at Level 3 needs a check every 5 minutes or less.
+A day marked EARLY means ERIC wanted to restore more than 15 minutes before the ETL did; that 15-minute slack is the threshold in `tools/l3_compare.py`. ERIC checks every 5 minutes (since the 12/16 install) and the ETL's step every minute. Acting at Level 3 needs a check every 5 minutes or less, which the 12/16 install meets.
