@@ -16,7 +16,7 @@ A distinct-key comparison (SFTP keys against PROD keys) needs key values read in
 
 **Left out for now** (last loaded long ago, so they would not match): CLARITY_DEP_2 (last 2026-11-11), CLARITY_TDL_TRAN (2026-08-19), dbo.PLAN_GRP_BEN_PLAN (2026-06-09), HSP_ACCOUNT (2026-06-09), ZC_OTHER_COMMUNIC (2026-11-11). They are in `EXCLUDED` in `watch/rowcounts.py` and can be added back there.
 
-**Header check.** The first line must name the key columns. That is checked only for the 23 tables whose key is known (from the earlier recon). The other tables are counted without the header test; their key columns are not in any file we can read.
+**Header check.** The first line must name the key columns. The key for each table is its PROD primary key, read from the database catalog at every run (a read-only query on the key columns). If a table has no primary key, the key from the earlier recon is used where we have one; otherwise the header is not tested, and the mail says how many tables are in that position. The key source is kept per table in the report.
 
 **Size and time (measured 12/16 on the laptop).** The 142 tables hold 20,799 files, about 312 GB. Reading the share ran at about 6 MB/s, so the first full count would take about 14 hours on the laptop. The count runs inside the window and saves its progress, so a night that stops early keeps its work and the next night continues. Expect the first few nights to show "not reached" or "not final" for many tables. The VM's read speed is not measured yet; it is the first thing the trial measures. Manual seeding: `python tools\run_row_counts.py --dry-run --stop 23:50` (or a longer window on a day with no other work on the VM).
 
@@ -27,6 +27,13 @@ A distinct-key comparison (SFTP keys against PROD keys) needs key values read in
 - A table is **a mismatch** when a file has no registry row, a FAILED or other non-success status, a different count, a missing audit row, a header without the key columns, a file in the registry but not on SFTP, or a registry/audit/PROD difference.
 - The registry is read twice per table. If it changed in between, the table is not final.
 - A mail goes out every run: one line per table with the counts, the reasons for any mismatch, and what is still not final. The subject says ALERT when anything is off.
+
+## First day, then daily and weekly
+
+- **First day.** Run one complete pass (every one of the 142 tables final, not "not reached"). That day's mail is the baseline: it lists every alert the check found on that day, and each one is read and dealt with before the next night.
+- **Every run** appends one line per table to `sandbox\rowcounts\history.jsonl` (counts and results only; a dry run writes nothing there).
+- **Friday** the mail adds a week summary: how many days ran and which days are missing, the tables that did not match on any day that week, and the tables still not final on the last run. That is how a missed night or a repeated mismatch shows up.
+- **No file is deleted, renamed or moved.** The share is only read. `SafetyTests` checks the modules for any delete, rename or move, and for any write to the share.
 
 ## Switch and settings
 
@@ -72,7 +79,7 @@ The read-only connection is the machine setting `ERIC_READ_CONN` (the same one t
 
 ## Open points (decide before turning it on for real)
 
-- Tables outside the list: 24 SFTP folders are not in the pasted list (for example the dimension files such as PatientDim and EncounterFact, ARPB_TRANSACTIONS2 and ARPB_TRANSACTIONS3, CLARITY_TDL_AGE, CLARITY_MEDICATION, CLARITY_UCL). They are not compared until we know whether they are loaded into PROD.
+- Tables outside the list: 24 SFTP folders are not in the list (for example PatientDim, EncounterFact, ARPB_TRANSACTIONS2 and ARPB_TRANSACTIONS3, CLARITY_TDL_AGE). Left alone for now, by decision: only the 142 active tables are checked.
 - Registry tables not in the list are listed in the mail, not compared.
 - Column names: the SQL uses the registry and audit columns the ETL writes (`file_name`, `status`, `source_rows`, `final_rows`, `last_updated`, `processed_at`, `id`) and `COUNT_BIG(*)` on the PROD table. The first `--check-connection` and `--dry-run` confirm them.
 - File retention: a file that is in the registry but gone from both folders is a mismatch. If the downloader deletes old files on purpose, say so and this becomes an expected case.

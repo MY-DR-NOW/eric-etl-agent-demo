@@ -57,6 +57,8 @@ class FakeCursor:
             self.rows = self.conn.audit
         elif "COUNT_BIG" in sql:
             self.rows = [(self.conn.prod,)]
+        elif "INFORMATION_SCHEMA" in sql:
+            self.rows = [(k,) for k in self.conn.pk]
         else:
             self.rows = [("T",)]
 
@@ -68,12 +70,13 @@ class FakeCursor:
 
 
 class FakeConn:
-    def __init__(self, registry, audit, prod, moving=False, fail_on=None):
+    def __init__(self, registry, audit, prod, moving=False, fail_on=None, pk=("ID",)):
         self.registry = registry
         self.audit = audit
         self.prod = prod
         self.moving = moving
         self.fail_on = fail_on
+        self.pk = pk
         self.calls = []
         self.reads = 0
 
@@ -254,6 +257,83 @@ class DailyLoopTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ERIC_READ_CONN": ""}):
             code = run.main(["--config", str(cfg_path), "--check-connection"])
         self.assertEqual(code, 2)
+
+
+class PrimaryKeyTests(unittest.TestCase):
+    def test_primary_key_query_is_select_only_and_takes_one_parameter(self):
+        self.assertTrue(db.PRIMARY_KEY_SQL.lstrip().upper().startswith("SELECT"))
+        self.assertIsNone(FORBIDDEN.search(db.PRIMARY_KEY_SQL))
+        self.assertEqual(db.PRIMARY_KEY_SQL.count("?"), 1)
+
+    def test_primary_key_columns_come_back_in_order(self):
+        self.assertEqual(db.primary_key(FakeConn([], [], 0, pk=("TAR_ID", "LINE")), "MDN_X"), ("TAR_ID", "LINE"))
+        self.assertEqual(db.primary_key(FakeConn([], [], 0, pk=()), "MDN_X"), ())
+
+    def test_bad_table_name_is_refused_before_the_query(self):
+        with self.assertRaises(ValueError):
+            db.primary_key(FakeConn([], [], 0), "X; DROP")
+
+    def test_the_primary_key_sets_the_header_test_over_the_recon_list(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            _write_table(root, rc.TableSpec("T", "T", ("ID",)), 3)  # the header is "ID" and "X"
+            stamp = NOW - timedelta(days=2)
+            conn = FakeConn(
+                [reg_row(1, "MDN__T__a.txt", "SUCCESS", 3, 3, stamp)],
+                [reg_row(1, "MDN__T__a.txt", "SUCCESS", 3, 3, stamp)],
+                3,
+                pk=("ID",),
+            )
+            cfg = rc.parse_config({"enabled": False, "sftp_root": "x"})
+            r = run.check_table(rc.TableSpec("T", "T", ("OLD",)), conn, cfg, root, rc.CountCache(None), NOW)
+            self.assertEqual(r.key_source, "PROD primary key")
+            self.assertEqual(r.status, rc.OK)
+
+    def test_a_table_with_no_key_anywhere_is_counted_and_says_so(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            _write_table(root, rc.TableSpec("T", "T", ()), 2)
+            stamp = NOW - timedelta(days=2)
+            conn = FakeConn(
+                [reg_row(1, "MDN__T__a.txt", "SUCCESS", 2, 2, stamp)],
+                [reg_row(1, "MDN__T__a.txt", "SUCCESS", 2, 2, stamp)],
+                2,
+                pk=(),
+            )
+            cfg = rc.parse_config({"enabled": False, "sftp_root": "x"})
+            r = run.check_table(rc.TableSpec("T", "T", ()), conn, cfg, root, rc.CountCache(None), NOW)
+            self.assertEqual(r.key_source, "no key found")
+            self.assertEqual(r.status, rc.OK)
+
+
+class SafetyTests(unittest.TestCase):
+    """The count never deletes, renames or moves a file, and it never writes to the share."""
+
+    MODULES = ("watch/rowcounts.py", "tools/rowcount_db.py", "tools/run_row_counts.py")
+
+    def test_no_delete_rename_or_move_in_the_count_modules(self):
+        for rel in self.MODULES:
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            for bad in (
+                "os.remove(",
+                "os.unlink(",
+                ".unlink(",
+                "rmtree(",
+                "os.rename(",
+                ".rename(",
+                "shutil",
+                "removedirs(",
+            ):
+                self.assertNotIn(bad, text, f"{bad} found in {rel}")
+
+    def test_the_only_replace_is_the_cache_file_in_the_sandbox(self):
+        text = (ROOT / "watch/rowcounts.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("os.replace("), 1)
+        self.assertIn("self.path.with_suffix", text)
+
+    def test_the_share_is_only_opened_for_reading(self):
+        text = (ROOT / "watch/rowcounts.py").read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r'open\([^)]*"[wa]', text))
 
 
 class LauncherAndInstallerTests(unittest.TestCase):

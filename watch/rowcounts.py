@@ -20,7 +20,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -439,6 +439,7 @@ class TableResult:
     audit_source: int
     registry_final: Optional[int]
     prod_rows: Optional[int]
+    key_source: str = ""  # where the header's key columns came from: PROD primary key, the recon list, or none
 
 
 def _fmt(n: Optional[int]) -> str:
@@ -585,7 +586,73 @@ def at_time(day: datetime, hhmm: str) -> datetime:
     return day.replace(hour=int(h), minute=int(m), second=0, microsecond=0)
 
 
-def render_mail(run_day: str, results: Sequence[TableResult], outside: Sequence[str] = ()) -> Tuple[str, str]:
+def history_row(run_day: str, r: TableResult) -> Dict[str, object]:
+    """One line of the day-by-day history: counts and results only, no key values."""
+    return {
+        "day": run_day,
+        "table": r.token,
+        "result": r.status,
+        "sftp_rows": r.sftp_rows,
+        "registry_source": r.registry_source,
+        "audit_source": r.audit_source,
+        "registry_final": r.registry_final,
+        "prod_rows": r.prod_rows,
+        "key_source": r.key_source,
+    }
+
+
+def key_notes(results: Sequence[TableResult]) -> List[str]:
+    """How the header test was set up for the tables in this run."""
+    prod = sum(1 for r in results if r.key_source == "PROD primary key")
+    recon = sum(1 for r in results if r.key_source == "recon key")
+    none = len(results) - prod - recon
+    return [
+        f"Key columns for the header test: {prod} from the PROD primary key, {recon} from the recon list, "
+        f"{none} with no key (header not tested for those)."
+    ]
+
+
+def weekly_notes(history: Sequence[Dict[str, object]], today: str, days: int = 7) -> List[str]:
+    """Plain lines for the Friday mail: which days ran, which tables did not match on any day, and which were not final."""
+    end = datetime.strptime(today, "%Y-%m-%d").date()
+    start = end - timedelta(days=days - 1)
+    latest: Dict[Tuple[str, str], Dict[str, object]] = {}
+    for h in history:
+        if isinstance(h.get("day"), str) and isinstance(h.get("table"), str) and start <= _day(str(h["day"])) <= end:
+            latest[(str(h["day"]), str(h["table"]))] = h  # a day run twice: the later line wins
+    week = list(latest.values())
+    ran = sorted({str(h["day"]) for h in week})
+    expected = [(start + timedelta(days=i)).isoformat() for i in range(days)]
+    missing = [d for d in expected if d not in ran]
+    line = f"Week to {today}: ran on {len(ran)} of {days} days"
+    lines = [line + (f"; no run on {', '.join(missing)}" if missing else "") + "."]
+    counts: Dict[str, int] = {}
+    for h in week:
+        if h.get("result") in (MISMATCH, ERROR):
+            counts[str(h["table"])] = counts.get(str(h["table"]), 0) + 1
+    if counts:
+        worst = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        lines.append(
+            "Did not match on at least one day this week: "
+            + ", ".join(f"{t} ({n} day{'s' if n > 1 else ''})" for t, n in worst)
+        )
+    else:
+        lines.append("No table failed to match on any day this week.")
+    if ran:
+        last = ran[-1]
+        waiting = sorted(str(h["table"]) for h in week if h["day"] == last and h.get("result") == NOT_FINAL)
+        if waiting:
+            lines.append(f"Not final on {last}: " + ", ".join(waiting))
+    return lines
+
+
+def _day(text: str) -> date:
+    return datetime.strptime(text, "%Y-%m-%d").date()
+
+
+def render_mail(
+    run_day: str, results: Sequence[TableResult], outside: Sequence[str] = (), notes: Sequence[str] = ()
+) -> Tuple[str, str]:
     bad = [r for r in results if r.status in (MISMATCH, ERROR)]
     waiting = [r for r in results if r.status == NOT_FINAL]
     total = len(results)
@@ -619,6 +686,8 @@ def render_mail(run_day: str, results: Sequence[TableResult], outside: Sequence[
             "Not final (a load was running or files were still arriving at the stop time; checked again tomorrow):",
         ]
         lines += [f"- {r.token}" + (f": {r.reasons[0]}" if r.reasons else "") for r in waiting]
+    if notes:
+        lines += [""] + list(notes)
     if outside:
         lines += [
             "",

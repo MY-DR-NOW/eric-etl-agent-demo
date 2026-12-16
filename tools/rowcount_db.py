@@ -107,6 +107,23 @@ def registry_table_names(conn: Any) -> Set[str]:
     return {str(r[0]).strip() for r in _rows(conn, REGISTRY_TABLES_SQL) if r[0] is not None}
 
 
+PRIMARY_KEY_SQL = (
+    "SELECT kcu.COLUMN_NAME "
+    "FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS AS tc "
+    "JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE AS kcu "
+    "ON kcu.CONSTRAINT_SCHEMA = tc.CONSTRAINT_SCHEMA AND kcu.CONSTRAINT_NAME = tc.CONSTRAINT_NAME "
+    "WHERE tc.CONSTRAINT_TYPE = 'PRIMARY KEY' AND tc.TABLE_SCHEMA = 'dbo' AND tc.TABLE_NAME = ? "
+    "ORDER BY kcu.ORDINAL_POSITION"
+)
+
+
+def primary_key(conn: Any, prod_table: str) -> Tuple[str, ...]:
+    """The PROD table's primary key columns, in order. Empty when the table has no primary key. Catalog read only."""
+    if not NAME_RE.match(prod_table):
+        raise ValueError("table name has characters that are not allowed")
+    return tuple(str(r[0]).strip() for r in _rows(conn, PRIMARY_KEY_SQL, (prod_table,)) if r[0] is not None)
+
+
 def snapshot(rows: List[LoadRow]) -> Tuple[Tuple[int, str, Optional[int], Optional[int]], ...]:
     """What the registry said, for comparing two reads: a load that moved in between is not final yet."""
     return tuple((r.row_id, r.status, r.source_rows, r.final_rows) for r in rows)
