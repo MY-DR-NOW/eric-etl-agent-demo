@@ -242,7 +242,7 @@ def build(
     banner = '<div class="drill">DRILL: practice alert, nothing is wrong</div>' if drill else ""
     health = (
         f"Last check {_e(f'{now:%H:%M}')}"
-        f" &middot; next check in 15 min"
+        f" &middot; next check in 5 min"
         f" &middot; mail {'on' if mail_on else 'off'}"
         f" &middot; phone push {'on' if push_on else 'off'}"
         f" &middot; kill switch {'ON (watch-only)' if kill_on else 'off'}"

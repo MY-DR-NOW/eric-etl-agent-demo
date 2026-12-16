@@ -1,4 +1,4 @@
-"""ETL Pulse: Eric's every-15-minutes look at every part of the EPIC ETL, not just the morning files.
+"""ETL Pulse: Eric's every-5-minutes look at every part of the EPIC ETL, not just the morning files.
 
 Input is a small snapshot (tools/pulse_collect.py builds it on the VM) that holds only times, counts, table names and fixed words:
 never a log message, a SQL text or a field value. Output is a list of alerts, each with a stable key so a problem is mailed once

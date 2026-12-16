@@ -270,7 +270,7 @@
   "known": true,
   "contains": [
    "12:40 MST",
-   "every 15 minutes"
+   "every 5 minutes"
   ],
   "not_contains": []
  },
