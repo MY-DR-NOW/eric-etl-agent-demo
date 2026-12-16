@@ -5,7 +5,7 @@
     python tools/l3_compare.py --days 14
 
 For RESTORE_ACTIVE_LIST each day shows ERIC's first RESTORE decision, the time the ETL's restore step really restored (or gave up), and
-the gap in minutes. ERIC checks every 15 minutes and the ETL's step every minute, so a gap up to 15 minutes is the checking rhythm, not a
+the gap in minutes. ERIC checks every 5 minutes and the ETL's step every minute, so a gap up to 5 minutes is the checking rhythm, not a
 disagreement. A day where ERIC wanted to restore more than 15 minutes BEFORE the ETL did is marked EARLY: ERIC would have acted too soon.
 For DEFER_FOR_STORAGE each day shows whether ERIC would have deferred, and why. Nothing here changes anything.
 """

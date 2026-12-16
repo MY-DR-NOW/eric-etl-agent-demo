@@ -256,7 +256,7 @@ def _answer(question: str, ctx: Context, forced: Optional[str] = None) -> Answer
             q,
             tool,
             bool(stamp),
-            f"The last check was at {stamp or 'an unknown time'}. ERIC checks every 15 minutes.",
+            f"The last check was at {stamp or 'an unknown time'}. ERIC checks every 5 minutes.",
             [],
             source,
             stamp,

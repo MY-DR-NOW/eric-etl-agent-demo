@@ -12,7 +12,7 @@ Short guide for the people who run it. Nothing here changes the ETL. Mail is liv
 powershell -ExecutionPolicy Bypass -File <vm folder>\install_eric_vm.ps1 -Zip <zip> -Sha256 <hash>
 ```
 - The script checks the hash, unpacks to `C:\ERIC`, checks every file, runs the test suite, then registers three tasks:
-  `ERIC VM 0810`, `ERIC VM 1210` (briefs) and `ERIC VM Pulse` (every 15 minutes).
+  `ERIC VM 0810`, `ERIC VM 1210` (briefs) and `ERIC VM Pulse` (every 5 minutes).
 - It asks for the service account password (`LIVN\svc-vbmtasks`). It never stores it.
 - Rollback: `Unregister-ScheduledTask -TaskName 'ERIC VM 0810','ERIC VM 1210','ERIC VM Pulse' -Confirm:$false`, then delete `C:\ERIC`.
 

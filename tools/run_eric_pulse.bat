@@ -1,5 +1,5 @@
 @echo off
-rem Eric ETL Pulse on the VM: one look at every ETL process. Task Scheduler runs it every 15 minutes as the service account.
+rem Eric ETL Pulse on the VM: one look at every ETL process. Task Scheduler runs it every 5 minutes as the service account.
 rem Reads the ETL's own files (log, lock, poller, gate state, audit, downloader logs); never changes them. See docs/vm-install.md.
 rem Usage: run_eric_pulse.bat [python.exe]
 setlocal
