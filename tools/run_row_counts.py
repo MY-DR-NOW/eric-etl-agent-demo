@@ -19,9 +19,10 @@ import json
 import os
 import sys
 import time
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Callable, Dict, Optional, Sequence, Set
+from typing import Callable, Dict, List, Optional, Sequence, Set
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -34,6 +35,7 @@ DEFAULT_CONFIG = Path("C:/ERIC_config/row_counts.json")
 STATE_DIR = ROOT / "sandbox" / "rowcounts"
 OUTBOX = ROOT / "sandbox" / "mail"
 CACHE_FILE = STATE_DIR / "sftp_cache.json"
+HISTORY_FILE = STATE_DIR / "history.jsonl"
 
 
 def log(msg: str) -> None:
@@ -47,7 +49,14 @@ def _unreadable(spec: rc.TableSpec, why: str) -> rc.TableResult:
 def check_table(
     spec: rc.TableSpec, conn: object, cfg: rc.Config, root: Path, cache: rc.CountCache, now: datetime
 ) -> rc.TableResult:
-    """One table, read in one pass: registry, audit, PROD, then the registry again. A registry that moved in between is not final."""
+    """One table, read in one pass: key columns, registry, audit, PROD, then the registry again. A registry that moved in
+    between is not final."""
+    try:
+        pk = db.primary_key(conn, spec.prod_table)
+    except db.DbError as e:
+        return _unreadable(spec, f"could not read the key columns ({e.kind})")
+    key_source = "PROD primary key" if pk else ("recon key" if spec.key else "no key found")
+    spec = replace(spec, key=pk or spec.key)
     try:
         reg_before = db.registry_rows(conn, spec.token)
         aud_rows = db.audit_rows(conn, spec.token)
@@ -71,7 +80,7 @@ def check_table(
     reg_rows = list(reg_after)
     if moved:  # a load changed the registry while it was read: wait for the next pass
         reg_rows.append(rc.LoadRow(0, spec.token, "MOVING", None, None, now))
-    return rc.judge(spec, files, rc.fold(reg_after), rc.fold(aud_rows), reg_rows, prod)
+    return replace(rc.judge(spec, files, rc.fold(reg_after), rc.fold(aud_rows), reg_rows, prod), key_source=key_source)
 
 
 def _not_reached(spec: rc.TableSpec, why: str) -> rc.TableResult:
@@ -122,6 +131,28 @@ def run_daily(
     return results
 
 
+def append_history(run_day: str, results: Sequence[rc.TableResult]) -> None:
+    """One line per table per run in sandbox/rowcounts/history.jsonl: counts and results only, read by the weekly notes."""
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    with HISTORY_FILE.open("a", encoding="utf-8") as fh:
+        for r in results:
+            fh.write(json.dumps(rc.history_row(run_day, r), sort_keys=True) + "\n")
+
+
+def read_history() -> List[Dict[str, object]]:
+    rows: List[Dict[str, object]] = []
+    if not HISTORY_FILE.exists():
+        return rows
+    for line in HISTORY_FILE.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
 def write_report(results: Sequence[rc.TableResult], now: datetime, extra: Sequence[str]) -> Path:
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     doc = {
@@ -140,6 +171,7 @@ def write_report(results: Sequence[rc.TableResult], now: datetime, extra: Sequen
                 "registry_final_rows": r.registry_final,
                 "prod_rows": r.prod_rows,
                 "reasons": list(r.reasons),
+                "key_source": r.key_source,
             }
             for r in results
         ],
@@ -281,7 +313,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ordered = [results[s.token] for s in rc.TABLES]
     report = write_report(ordered, now, extra)
     log(f"report written: {report.name}")
-    subject, body = rc.render_mail(now.strftime("%Y-%m-%d"), ordered, extra)
+    run_day = now.strftime("%Y-%m-%d")
+    if not a.dry_run:
+        append_history(run_day, ordered)
+    notes = rc.key_notes(ordered)
+    if now.weekday() == 4:  # Friday: the week's summary goes in the mail
+        notes = notes + [""] + rc.weekly_notes(read_history(), run_day)
+    subject, body = rc.render_mail(run_day, ordered, extra, notes)
     log(send(cfg.recipients, subject, body, now, a.dry_run))
     bad = [r for r in ordered if r.status != rc.OK]
     log(f"done: {len(ordered) - len(bad)} of {len(ordered)} tables match")

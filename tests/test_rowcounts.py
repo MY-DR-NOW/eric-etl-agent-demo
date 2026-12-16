@@ -351,5 +351,44 @@ class SftpSnapshotTests(unittest.TestCase):
             self.assertEqual(by2["MDN__T__b.txt"].rows, 2)
 
 
+class WeeklyAndKeyNotesTests(unittest.TestCase):
+    def test_week_lists_missing_days_and_counts_each_day_once(self):
+        hist = [
+            {"day": "2026-12-14", "table": "A", "result": "MISMATCH"},
+            {"day": "2026-12-16", "table": "A", "result": "MISMATCH"},
+            {"day": "2026-12-16", "table": "A", "result": "MISMATCH"},  # the same day run twice
+            {"day": "2026-12-16", "table": "B", "result": "NOT FINAL"},
+        ]
+        lines = rc.weekly_notes(hist, "2026-12-18")
+        self.assertIn("ran on 2 of 7 days", lines[0])
+        self.assertIn("no run on 2026-12-12, 2026-12-13, 2026-12-15, 2026-12-17, 2026-12-18", lines[0])
+        self.assertIn("A (2 days)", lines[1])
+        self.assertIn("Not final on 2026-12-16: B", " ".join(lines))
+
+    def test_a_clean_week_says_so(self):
+        lines = rc.weekly_notes([{"day": "2026-12-18", "table": "A", "result": "OK"}], "2026-12-18")
+        self.assertIn("No table failed to match on any day this week.", lines)
+
+    def test_key_notes_say_where_each_key_came_from(self):
+        results = [
+            rc.TableResult("A", "A", rc.OK, (), 0, 0, 0, 0, None, 0, key_source="PROD primary key"),
+            rc.TableResult("B", "B", rc.OK, (), 0, 0, 0, 0, None, 0, key_source="recon key"),
+            rc.TableResult("C", "C", rc.OK, (), 0, 0, 0, 0, None, 0, key_source="no key found"),
+        ]
+        self.assertIn("1 from the PROD primary key, 1 from the recon list, 1 with no key", rc.key_notes(results)[0])
+
+    def test_history_line_holds_counts_and_results_only(self):
+        r = rc.TableResult("A", "A", rc.MISMATCH, ("row count of x",), 1, 4, 3, 3, 3, 3, key_source="PROD primary key")
+        row = rc.history_row("2026-12-16", r)
+        self.assertEqual(row["result"], rc.MISMATCH)
+        self.assertEqual(row["sftp_rows"], 4)
+        self.assertNotIn("reasons", row)
+
+    def test_notes_go_into_the_mail(self):
+        r = rc.TableResult("A", "A", rc.OK, (), 0, 0, 0, 0, None, 0)
+        _, body = rc.render_mail("2026-12-18", [r], notes=["Week to 2026-12-18: ran on 7 of 7 days."])
+        self.assertIn("Week to 2026-12-18", body)
+
+
 if __name__ == "__main__":
     unittest.main()
