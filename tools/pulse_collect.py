@@ -196,6 +196,7 @@ def read_poller(folder: Path, today: date) -> Dict[str, Any]:
         "last_line": None,
         "last_result": None,
         "results_today": {},
+        "last_done": None,
         "failed_loads": [],
         "last_seen_load_id": None,
     }
@@ -211,6 +212,8 @@ def read_poller(folder: Path, today: date) -> Dict[str, Any]:
                 if m.group(1)[:10] == today.isoformat():
                     res = out["results_today"]
                     res[t.group(1)] = res.get(t.group(1), 0) + 1
+                    if t.group(1) == "DONE":
+                        out["last_done"] = m.group(1)
         state = json.loads((folder / "state.json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {"readable": False}
