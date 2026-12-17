@@ -1,7 +1,7 @@
 {
   "_readme": "Copy to C:/ERIC_config/row_counts.json on the VM and fill in. Never commit the filled-in copy. Times are local (MST). enabled stays false until the trial has been read.",
   "enabled": false,
-  "sftp_root": "SET ON THE VM: the network path of the SFTP downloads folder (the folder that holds the MDN__ and MDN_FULL__ folders)",
+  "sftp_root": "SET ON THE VM: the same full network path as SOURCE_DIR in ETL_CONFIG, no drive letter (the folder that holds the MDN__ and MDN_FULL__ folders)",
   "recipients": ["SET ON THE VM: Amaan's address", "SET ON THE VM: Vaibhavi's address (add after the first trial is read)"],
   "start": "12:00",
   "stop": "23:00",

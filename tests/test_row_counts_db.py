@@ -3,6 +3,8 @@
 No real database: a fake connection answers the three queries by their text. The SFTP side uses files in a temp folder.
 """
 
+import contextlib
+import io
 import os
 import re
 import sys
@@ -352,7 +354,74 @@ class MissingShareFolderTests(unittest.TestCase):
                 code = run.main(["--config", str(cfg_path)])
             self.assertEqual(code, 2)
             connect.assert_not_called()
-            self.assertIn("could not be opened from this task", send.call_args.args[2])
+            body = send.call_args.args[2]
+            self.assertIn("could not be opened from this task", body)
+            self.assertIn("(not found:", body)
+            self.assertNotIn(d, body)  # the reason never carries a path
+
+
+class FolderProblemTests(unittest.TestCase):
+    """The reason a folder cannot be opened: a kind or an error number, never the path or the system message."""
+
+    def _config(self, folder: str) -> str:
+        return (
+            '{"enabled": true, "sftp_root": "%s", "recipients": ["amaan.kalemullah@mydrnow.com"],'
+            ' "start": "12:00", "stop": "23:00", "retry_minutes": 20, "grace_minutes": 120,'
+            ' "writing_minutes": 10}' % folder
+        )
+
+    def test_a_readable_folder_has_no_problem(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(run.folder_problem(Path(d)))
+
+    def test_a_missing_folder_is_not_found_and_the_hint_names_drive_letters_and_source_dir(self):
+        with tempfile.TemporaryDirectory() as d:
+            why = run.folder_problem(Path(d) / "missing")
+        self.assertIsNotNone(why)
+        assert why is not None
+        self.assertTrue(why.startswith("not found:"))
+        self.assertIn("drive letter", why)
+        self.assertIn("SOURCE_DIR", why)
+
+    def test_a_file_is_not_a_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "a.txt"
+            f.write_text("x", encoding="utf-8")
+            self.assertEqual(run.folder_problem(f), "sftp_root is not a folder")
+
+    def test_permission_denied_names_the_account_and_holds_no_path(self):
+        err = PermissionError(13, "Access is denied", "SECRET_FOLDER")
+        with mock.patch.object(run.os, "scandir", side_effect=err):
+            why = run.folder_problem(Path("x"))
+        self.assertEqual(why, "access denied for the account running the task")
+
+    def test_any_other_error_gives_only_its_number(self):
+        with mock.patch.object(run.os, "scandir", side_effect=OSError(5, "boom", "SECRET_FOLDER")):
+            self.assertEqual(run.folder_problem(Path("x")), "error 5")
+
+    def test_the_mail_says_access_denied_when_the_account_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg_path = Path(d) / "row_counts.json"
+            cfg_path.write_text(self._config(Path(d).as_posix()), encoding="utf-8")
+            with mock.patch.object(run, "send", return_value="mock") as send, mock.patch.dict(
+                os.environ, {"ERIC_READ_CONN": "placeholder"}
+            ), mock.patch.object(run.db, "connect") as connect, mock.patch.object(
+                run, "folder_problem", return_value="access denied for the account running the task"
+            ):
+                code = run.main(["--config", str(cfg_path)])
+        self.assertEqual(code, 2)
+        connect.assert_not_called()
+        self.assertIn("(access denied for the account running the task)", send.call_args.args[2])
+
+    def test_check_connection_shows_the_reason(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg = rc.parse_config({"enabled": False, "sftp_root": str(Path(d) / "missing")})
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = run.check_connection(cfg, "")
+        self.assertEqual(code, 2)
+        self.assertIn("FAIL SFTP folder readable: not found:", out.getvalue())
+        self.assertNotIn(d, out.getvalue())
 
 
 class LauncherAndInstallerTests(unittest.TestCase):

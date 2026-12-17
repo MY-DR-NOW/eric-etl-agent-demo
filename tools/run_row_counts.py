@@ -196,6 +196,25 @@ def send(recipients: Sequence[str], subject: str, body: str, now: datetime, dry_
     return mailer.deliver(settings, subject, body, OUTBOX, now)
 
 
+def folder_problem(path: Path) -> Optional[str]:
+    """None when the folder opens and can be listed; otherwise a short reason. The reason holds no path and no system
+    message (those carry the path): only a kind, or the error number."""
+    try:
+        with os.scandir(path):
+            return None
+    except PermissionError:
+        return "access denied for the account running the task"
+    except FileNotFoundError:
+        return (
+            "not found: sftp_root is wrong, or it is a drive letter, which a task does not have; "
+            "use the full network path, the same as SOURCE_DIR in ETL_CONFIG"
+        )
+    except NotADirectoryError:
+        return "sftp_root is not a folder"
+    except OSError as e:
+        return f"error {getattr(e, 'winerror', None) or e.errno}"
+
+
 def fail(cfg: Optional[rc.Config], reason: str, now: datetime, dry_run: bool) -> int:
     log(f"could not run: {reason}")
     recipients = cfg.recipients if cfg else ()
@@ -224,8 +243,9 @@ def check_connection(cfg: Optional[rc.Config], text: str) -> int:
     root = Path(cfg.sftp_root) if cfg and cfg.sftp_root and not cfg.sftp_root.startswith(rc.PLACEHOLDER) else None
     say("SFTP folder set", root is not None, "" if root else "sftp_root is not set on this machine")
     if root is not None:
-        say("SFTP folder readable", root.is_dir())
-        if root.is_dir():
+        problem = folder_problem(root)
+        say("SFTP folder readable", problem is None, problem or "")
+        if problem is None:
             say("SFTP files listed for one table", True, f"{len(rc.list_sftp(root, rc.TABLES[0].token))} file(s)")
     if not text:
         say("read-only connection set", False, "ERIC_READ_CONN is not set on this machine")
@@ -287,8 +307,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         log("row counts are switched off (no row_counts.json, or enabled is false)")
         return 0
 
-    if not Path(cfg.sftp_root).is_dir():
-        return fail(cfg, "the SFTP folder could not be opened from this task", now, a.dry_run)
+    problem = folder_problem(Path(cfg.sftp_root))
+    if problem is not None:
+        return fail(cfg, f"the SFTP folder could not be opened from this task ({problem})", now, a.dry_run)
     text = os.environ.get("ERIC_READ_CONN", "").strip()
     if not text:
         return fail(cfg, "the read-only connection is not set on this machine", now, a.dry_run)
