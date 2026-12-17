@@ -329,6 +329,12 @@ def list_sftp(root: Path, token: str) -> List[Tuple[Path, str]]:
     return [found[k] for k in sorted(found)]
 
 
+def folder_visible(root: Path, token: str) -> bool:
+    """True when at least one of the two folders the ETL reads can be opened from this machine. A folder that cannot be
+    opened is not the same as a folder with no files: its registry files must not be reported as missing."""
+    return any((root / folder).is_dir() for folder in (f"MDN__{token}", f"MDN_FULL__{token}"))
+
+
 def sftp_snapshot(
     root: Path,
     spec: TableSpec,
@@ -338,6 +344,8 @@ def sftp_snapshot(
     registered: Set[str],
     grace_minutes: int,
 ) -> List[SftpFile]:
+    if not folder_visible(root, spec.token):
+        raise OSError(f"no SFTP folder for {spec.token} can be opened from this machine")
     out: List[SftpFile] = []
     for path, loc in list_sftp(root, spec.token):
         try:
