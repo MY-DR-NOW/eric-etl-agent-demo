@@ -221,7 +221,7 @@ class DailyLoopTests(unittest.TestCase):
             results = run.run_daily(self.cfg, object(), self.root, rc.CountCache(None), now_fn, sleep)
         self.assertEqual(len(results), len(rc.TABLES))
         self.assertTrue(all(r.status == rc.NOT_FINAL for r in results.values()))
-        self.assertLessEqual(clock["now"], NOW.replace(hour=22, minute=30) + timedelta(minutes=1))
+        self.assertLessEqual(clock["now"], NOW.replace(hour=23, minute=0) + timedelta(minutes=1))
         self.assertGreater(len(calls), len(rc.TABLES))  # a second and later pass happened
 
     def test_a_run_cut_short_by_the_stop_time_says_which_tables_were_not_reached(self):
@@ -342,7 +342,7 @@ class MissingShareFolderTests(unittest.TestCase):
             cfg_path = Path(d) / "row_counts.json"
             cfg_path.write_text(
                 '{"enabled": true, "sftp_root": "%s", "recipients": ["amaan.kalemullah@mydrnow.com"],'
-                ' "start": "18:30", "stop": "22:30", "retry_minutes": 20, "grace_minutes": 120,'
+                ' "start": "12:00", "stop": "23:00", "retry_minutes": 20, "grace_minutes": 120,'
                 ' "writing_minutes": 10}' % (Path(d) / "missing").as_posix(),
                 encoding="utf-8",
             )
@@ -370,7 +370,8 @@ class LauncherAndInstallerTests(unittest.TestCase):
     def test_installer_registers_the_evening_task_and_expected_tasks_list_it(self):
         ps = (ROOT / "vm" / "install_eric_vm.ps1").read_text(encoding="utf-8")
         self.assertIn("'ERIC VM Row Counts'", ps)
-        self.assertIn("'6:30pm'", ps)
+        self.assertIn("'12:00pm'", ps)
+        self.assertIn("-ExecutionTimeLimit (New-TimeSpan -Hours 11 -Minutes 30)", ps)
         self.assertIn("-RestartCount 3", ps)
         import json
 

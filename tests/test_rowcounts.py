@@ -256,7 +256,7 @@ class ConfigTests(unittest.TestCase):
     def test_example_settings_parse_with_check_off(self):
         cfg = rc.parse_config({"enabled": False, "sftp_root": "SET ON THE VM x"})
         self.assertFalse(cfg.enabled)
-        self.assertEqual((cfg.start, cfg.stop), ("18:30", "22:30"))
+        self.assertEqual((cfg.start, cfg.stop), ("12:00", "23:00"))
 
     def test_enabled_needs_a_real_root_and_recipients(self):
         with self.assertRaises(rc.ConfigError):

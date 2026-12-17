@@ -1,6 +1,6 @@
 @echo off
 rem Eric daily row counts on the VM (counts only): SFTP files, ETL registry, ETL audit and the PROD table, every evening.
-rem Task Scheduler runs it at 18:30 as the service account, with restarts on failure; see docs/row-counts.md.
+rem Task Scheduler runs it at 12:00 as the service account, with restarts on failure; see docs/row-counts.md.
 rem It does nothing unless C:\ERIC_config\row_counts.json says "enabled": true. Nothing in the ETL is changed.
 rem Usage: run_row_counts.bat [python.exe]
 setlocal

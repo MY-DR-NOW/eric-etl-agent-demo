@@ -3,8 +3,8 @@
   "enabled": false,
   "sftp_root": "SET ON THE VM: the network path of the SFTP downloads folder (the folder that holds the MDN__ and MDN_FULL__ folders)",
   "recipients": ["SET ON THE VM: Amaan's address", "SET ON THE VM: Vaibhavi's address (add after the first trial is read)"],
-  "start": "18:30",
-  "stop": "22:30",
+  "start": "12:00",
+  "stop": "23:00",
   "retry_minutes": 20,
   "grace_minutes": 120,
   "writing_minutes": 10

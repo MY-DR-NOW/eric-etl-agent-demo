@@ -575,8 +575,8 @@ def parse_config(raw: object) -> Config:
         raise ConfigError("recipients must be a list of e-mail addresses")
     if enabled and not recipients:
         raise ConfigError("recipients is empty")
-    start = str(raw.get("start", "18:30"))
-    stop = str(raw.get("stop", "22:30"))
+    start = str(raw.get("start", "12:00"))
+    stop = str(raw.get("stop", "23:00"))
     if not _HHMM.match(start) or not _HHMM.match(stop) or stop <= start:
         raise ConfigError("start and stop must be HH:MM, with stop after start, and before midnight")
     retry = int(raw.get("retry_minutes", 20))
