@@ -336,6 +336,25 @@ class SafetyTests(unittest.TestCase):
         self.assertIsNone(re.search(r'open\([^)]*"[wa]', text))
 
 
+class MissingShareFolderTests(unittest.TestCase):
+    def test_run_stops_with_exit_2_and_says_why_when_the_folder_cannot_be_opened(self):
+        with tempfile.TemporaryDirectory() as d:
+            cfg_path = Path(d) / "row_counts.json"
+            cfg_path.write_text(
+                '{"enabled": true, "sftp_root": "%s", "recipients": ["amaan.kalemullah@mydrnow.com"],'
+                ' "start": "18:30", "stop": "22:30", "retry_minutes": 20, "grace_minutes": 120,'
+                ' "writing_minutes": 10}' % (Path(d) / "missing").as_posix(),
+                encoding="utf-8",
+            )
+            with mock.patch.object(run, "send", return_value="mock") as send, mock.patch.dict(
+                os.environ, {"ERIC_READ_CONN": "placeholder"}
+            ), mock.patch.object(run.db, "connect") as connect:
+                code = run.main(["--config", str(cfg_path)])
+            self.assertEqual(code, 2)
+            connect.assert_not_called()
+            self.assertIn("could not be opened from this task", send.call_args.args[2])
+
+
 class LauncherAndInstallerTests(unittest.TestCase):
     def test_launcher_holds_no_server_names_or_shares(self):
         text = (ROOT / "tools" / "run_row_counts.bat").read_text(encoding="utf-8")

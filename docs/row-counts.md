@@ -47,6 +47,7 @@ The read-only connection is the machine setting `ERIC_READ_CONN` (the same one t
 ## Failure handling
 
 - A run that cannot start (settings, database login, driver, folder) exits 2. The task restarts it up to 3 times, 15 minutes apart, and each attempt mails the reason.
+- The SFTP folder must open from the scheduled task itself (a batch logon), not only from an interactive window. If it does not, the run stops at once with "the SFTP folder could not be opened from this task". A table whose SFTP folders cannot be opened is an error ("could not list the SFTP folders"), never "not on SFTP": a folder that cannot be opened is not the same as a folder with no files.
 - A run that finds mismatches exits 0 from the launcher, so it is not restarted. Its mail says which.
 - Start when available: if the VM was off at 18:30, the run starts when it is next on.
 - One run at a time (IgnoreNew).

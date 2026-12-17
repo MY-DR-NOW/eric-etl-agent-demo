@@ -287,6 +287,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         log("row counts are switched off (no row_counts.json, or enabled is false)")
         return 0
 
+    if not Path(cfg.sftp_root).is_dir():
+        return fail(cfg, "the SFTP folder could not be opened from this task", now, a.dry_run)
     text = os.environ.get("ERIC_READ_CONN", "").strip()
     if not text:
         return fail(cfg, "the read-only connection is not set on this machine", now, a.dry_run)

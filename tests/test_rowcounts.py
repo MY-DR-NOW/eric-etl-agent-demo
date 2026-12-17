@@ -112,6 +112,15 @@ class SftpListTests(unittest.TestCase):
             )
 
 
+class FolderVisibleTests(unittest.TestCase):
+    def test_visible_when_either_folder_opens(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertFalse(rc.folder_visible(root, "T1"))
+            (root / "MDN_FULL__T1").mkdir()
+            self.assertTrue(rc.folder_visible(root, "T1"))
+
+
 class FoldTests(unittest.TestCase):
     def test_latest_success_wins_and_failed_then_success_is_success(self):
         rows = [
@@ -326,6 +335,11 @@ class CountFileTests(unittest.TestCase):
 
 
 class SftpSnapshotTests(unittest.TestCase):
+    def test_a_folder_that_cannot_be_opened_is_an_error_not_an_empty_table(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(OSError):
+                rc.sftp_snapshot(Path(d), _spec(), rc.CountCache(None), NOW, 10, set(), 120)
+
     def test_recent_file_is_writing_and_unregistered_recent_is_new(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
