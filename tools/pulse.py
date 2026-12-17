@@ -18,7 +18,7 @@ import json
 import os
 import shutil
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -41,17 +41,35 @@ from watch import runbook as runbook_mod  # noqa: E402
 RULES_FILE = ROOT / "watch" / "pulse_rules.json"
 
 
-def _read_history(out: Path) -> List[Dict[str, Any]]:
+# History is cut by date, never by row count: at one run every 5 minutes a day is 288 rows, so a row cap of 400 (or 200 for
+# the page) left the early warning, "Seen before" and the 14-day strip with about one or two days.
+HISTORY_DAYS = 28  # the early warning needs 5 days of the same type (weekdays or weekends), about 3 weeks for weekends
+BOARD_DAYS = 14  # the Control Room strip and track record tiles
+HISTORY_TAIL_BYTES = 16 * 1024 * 1024  # only the end of the file is read, so a year of runs does not slow the watch
+
+
+def _read_history(out: Path, today: date, days: int = HISTORY_DAYS) -> List[Dict[str, Any]]:
+    """Runs of the last `days` calendar days before and including `today`, oldest first. A bad line is skipped."""
     path = out / "history.jsonl"
     if not path.exists():
         return []
+    with path.open("rb") as fh:
+        fh.seek(0, os.SEEK_END)
+        size = fh.tell()
+        fh.seek(max(size - HISTORY_TAIL_BYTES, 0))
+        lines = fh.read().decode("utf-8", errors="replace").splitlines()
+    if size > HISTORY_TAIL_BYTES:
+        lines = lines[1:]  # the first line of the tail may be cut in half
+    earliest = (today - timedelta(days=days)).isoformat()
     rows: List[Dict[str, Any]] = []
-    for line in path.read_text(encoding="utf-8").splitlines()[-400:]:
+    for line in lines:
         if line.strip():
             try:
-                rows.append(json.loads(line))
+                row = json.loads(line)
             except ValueError:
                 continue
+            if isinstance(row, dict) and str(row.get("now", ""))[:10] >= earliest:
+                rows.append(row)
     return rows
 
 
@@ -99,6 +117,16 @@ def _hm(ts: Any) -> str:
     return str(ts)[11:16] if ts else "-"
 
 
+def _refresh_done(poller: Dict[str, Any]) -> str:
+    """Whether the afternoon refresh finished today (a 'tick result: DONE' line), not only the latest tick, which is
+    usually WAIT again once the refresh is over."""
+    done = int((poller.get("results_today") or {}).get("DONE", 0))
+    if not done:
+        return "refresh not done yet today"
+    at = poller.get("last_done")
+    return f"refresh done today at {_hm(at)}" if at else "refresh done today"
+
+
 def facts(snap: Dict[str, Any]) -> Dict[str, str]:
     """One plain line per process for the board: counts and times only."""
     etl, lock, sftp = snap.get("etl") or {}, snap.get("lock") or {}, snap.get("sftp") or {}
@@ -130,7 +158,7 @@ def facts(snap: Dict[str, Any]) -> Dict[str, str]:
             else "free"
         ),
         "SCHEMA": ", ".join(f"{s.get('target')} {s.get('status')}" for s in schema[-2:]) or "not run today",
-        "REFRESH": f"last tick {_hm(poller.get('last_line'))} ({poller.get('last_result') or '-'}), "
+        "REFRESH": f"{_refresh_done(poller)}; last tick {_hm(poller.get('last_line'))} ({poller.get('last_result') or '-'}), "
         f"failed loads {poller.get('failed_loads') or 'none'}",
         "FORMAT": f"{etl.get('lines_today') or 0} of {total} line(s) today readable",
     }
@@ -310,7 +338,7 @@ def run(
     known_failed = list(state.get("known_failed", []))
     if first_run:  # a refresh that failed before Eric watched is history, not news
         known_failed = list(poller.get("failed_loads") or [])
-    prior_history = _read_history(out)
+    prior_history = _read_history(out, now.date(), HISTORY_DAYS)
     today_text = str(snap["now"])[:10]
     # Column names: compare today with the last normal day's names. The reference is fixed for the whole day, so an alert
     # does not clear itself at the next run. It is rolled forward only at the first run of a new day.
@@ -409,9 +437,7 @@ def run(
     }
     with open(str(out / "history.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, sort_keys=True) + "\n")
-    history = [
-        json.loads(x) for x in (out / "history.jsonl").read_text(encoding="utf-8").splitlines()[-200:] if x.strip()
-    ]
+    history = _read_history(out, now.date(), BOARD_DAYS)
     (out / "latest.json").write_text(
         json.dumps({"snapshot": snap, "status": status, "alerts": [a.__dict__ for a in alerts]}, indent=1),
         encoding="utf-8",

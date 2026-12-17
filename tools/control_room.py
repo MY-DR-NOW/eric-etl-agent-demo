@@ -291,7 +291,7 @@ h2{{font-size:16px;margin:18px 0 6px}}
 {_storage(storage)}
 <h2>Last 14 days (worst state per day)</h2>
 <div class="panel">{_strip(history, today)}</div>
-<h2>Track record</h2>
+<h2>Track record (last 14 days)</h2>
 <div class="tiles">{tile_html}</div>
 <div class="foot">ERIC watches and tells; it changes nothing in the ETL. Counts, times and table names only.
 Rules: watch/pulse.py, thresholds: watch/pulse_rules.json. Runbook: watch/runbook.json.</div>
