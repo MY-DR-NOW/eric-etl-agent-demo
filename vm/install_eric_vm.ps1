@@ -106,12 +106,12 @@ Register-ScheduledTask -TaskName 'ERIC VM Pulse' -Action $pulseAction -Trigger $
     -User $cred.UserName -Password $cred.GetNetworkCredential().Password -Force | Out-Null
 Write-Host "4. registered ERIC VM Pulse every 5 minutes as $($cred.UserName)"
 # Row counts: once every evening (counts only; docs/row-counts.md). It does nothing until C:\ERIC_config\row_counts.json says
-# "enabled": true. Starts 18:30, stops itself by 22:30; the time limit ends it by 23:00. A run that could not run exits 2 and is
+# "enabled": true. Starts 12:00, stops itself by 23:00; the time limit (11h30m) ends it by 23:30 at the latest. A run that could not run exits 2 and is
 # restarted up to 3 times, 15 minutes apart; a run that finds a mismatch exits 0 from the launcher (its mail says which).
-$countsSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 4 -Minutes 30) -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 15)
+$countsSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 11 -Minutes 30) -StartWhenAvailable -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 15)
 $countsAction = New-ScheduledTaskAction -Execute "$Target\tools\run_row_counts.bat" -Argument ('"{0}"' -f $Python) -WorkingDirectory $Target
-$countsTrigger = New-ScheduledTaskTrigger -Daily -At '6:30pm'
+$countsTrigger = New-ScheduledTaskTrigger -Daily -At '12:00pm'
 Register-ScheduledTask -TaskName 'ERIC VM Row Counts' -Action $countsAction -Trigger $countsTrigger -Settings $countsSettings `
     -User $cred.UserName -Password $cred.GetNetworkCredential().Password -Force | Out-Null
-Write-Host "4. registered ERIC VM Row Counts daily at 6:30pm as $($cred.UserName) (off until row_counts.json says enabled)"
+Write-Host "4. registered ERIC VM Row Counts daily at 12:00pm as $($cred.UserName) (off until row_counts.json says enabled)"
 Write-Host "Done. Mail mode is 'file' (nothing is sent) until watch\eric_mail.json is changed after go-live."

@@ -22,7 +22,7 @@ A distinct-key comparison (SFTP keys against PROD keys) needs key values read in
 
 ## When it runs and what "not final" means
 
-- Starts 18:30. Retries every 20 minutes until 22:30, then stops. The task time limit ends it by 23:00.
+- Starts 12:00 every day. Retries every 20 minutes until 23:00, then stops. The task time limit (11 hours 30 minutes) ends it by 23:30 at the latest.
 - A table is **not final** (not compared yet, no alert for it) while a load is running or pending for it, a file is still being written, or a file arrived in the last 2 hours and is not in the registry yet. It is checked again at the next pass.
 - A table is **a mismatch** when a file has no registry row, a FAILED or other non-success status, a different count, a missing audit row, a header without the key columns, a file in the registry but not on SFTP, or a registry/audit/PROD difference.
 - The registry is read twice per table. If it changed in between, the table is not final.
@@ -49,7 +49,7 @@ The read-only connection is the machine setting `ERIC_READ_CONN` (the same one t
 - A run that cannot start (settings, database login, driver, folder) exits 2. The task restarts it up to 3 times, 15 minutes apart, and each attempt mails the reason.
 - The SFTP folder must open from the scheduled task itself (a batch logon), not only from an interactive window. If it does not, the run stops at once with "the SFTP folder could not be opened from this task". A table whose SFTP folders cannot be opened is an error ("could not list the SFTP folders"), never "not on SFTP": a folder that cannot be opened is not the same as a folder with no files.
 - A run that finds mismatches exits 0 from the launcher, so it is not restarted. Its mail says which.
-- Start when available: if the VM was off at 18:30, the run starts when it is next on.
+- Start when available: if the VM was off at 12:00, the run starts when it is next on, and stops at 23:00 as usual.
 - One run at a time (IgnoreNew).
 
 ## Files
@@ -65,7 +65,7 @@ The read-only connection is the machine setting `ERIC_READ_CONN` (the same one t
 
 1. Merge the PR and build a new package from main on the laptop (`python tools\make_vm_package.py`). Copy the zip and the installer to a folder outside `C:\ERIC`, as for the 12/16 install.
 2. Trial first, to a scratch folder with no tasks: `install_eric_vm.ps1 ... -Target C:\ERIC_trial -SkipTasks`. Delete the folder afterwards.
-3. Real install, as before. It registers `ERIC VM Row Counts` at 18:30. The check stays off until step 5.
+3. Real install, as before. It registers `ERIC VM Row Counts` at 12:00 every day. The check stays off until step 5.
 4. Driver, once: `python -m pip install pyodbc` in the VM's Python, and the Microsoft ODBC Driver 18 for SQL Server if it is not there already.
 5. Settings: create `C:\ERIC_config\row_counts.json` from the example with `"enabled": false`. Fill in `sftp_root` and the recipients (Amaan only).
 6. Connection check, from `C:\ERIC` (no mail, no counts):
@@ -84,4 +84,4 @@ The read-only connection is the machine setting `ERIC_READ_CONN` (the same one t
 - Registry tables not in the list are listed in the mail, not compared.
 - Column names: the SQL uses the registry and audit columns the ETL writes (`file_name`, `status`, `source_rows`, `final_rows`, `last_updated`, `processed_at`, `id`) and `COUNT_BIG(*)` on the PROD table. The first `--check-connection` and `--dry-run` confirm them.
 - File retention: a file that is in the registry but gone from both folders is a mismatch. If the downloader deletes old files on purpose, say so and this becomes an expected case.
-- The timing of night loads: the check stops at 22:30. Tables that are still loading then are reported as not final, and the next evening covers them.
+- The timing of loads: the check stops at 23:00. Tables still loading then (the night load runs from 20:00) are reported as not final, and the next day's run covers them.
