@@ -183,6 +183,7 @@ class SftpFile:
     header_ok: bool
     state: str  # COUNTED, WRITING, NEW (not in the registry yet, arrived recently), UNREADABLE
     arrived: datetime
+    error: str = ""  # for an UNREADABLE file: the kind of error only, e.g. PermissionError (never a path or message)
 
 
 def list_sftp(root: Path, token: str) -> List[Tuple[Path, str]]:
@@ -208,6 +209,13 @@ def folder_visible(root: Path, token: str) -> bool:
     return any((root / folder).is_dir() for folder in (f"MDN__{token}", f"MDN_FULL__{token}"))
 
 
+def read_error_name(e: Exception) -> str:
+    """The kind of error, for the reason text. The system message is left out: it can hold a share path."""
+    name = "csv.Error" if isinstance(e, csv.Error) else type(e).__name__
+    code = getattr(e, "winerror", None)
+    return f"{name} {code}" if code is not None else name
+
+
 def sftp_snapshot(
     root: Path,
     spec: TableSpec,
@@ -223,8 +231,8 @@ def sftp_snapshot(
     for path, loc in list_sftp(root, spec.token):
         try:
             st = path.stat()
-        except OSError:
-            out.append(SftpFile(path.name, loc, None, False, UNREADABLE, now))
+        except OSError as e:
+            out.append(SftpFile(path.name, loc, None, False, UNREADABLE, now, read_error_name(e)))
             continue
         arrived = datetime.fromtimestamp(st.st_mtime)
         if now - arrived < timedelta(minutes=writing_minutes):
@@ -234,8 +242,8 @@ def sftp_snapshot(
         if c is None:
             try:
                 c = count_file(path, spec.key)
-            except (OSError, csv.Error):
-                out.append(SftpFile(path.name, loc, None, False, UNREADABLE, arrived))
+            except (OSError, csv.Error) as e:
+                out.append(SftpFile(path.name, loc, None, False, UNREADABLE, arrived, read_error_name(e)))
                 continue
             cache.put(path, st.st_size, st.st_mtime, spec.key, c)
         state = COUNTED
@@ -341,7 +349,7 @@ def judge(
     reasons: List[str] = []
     counted = [f for f in files if f.state == COUNTED]
     waiting = any(f.state in (WRITING, NEW) for f in files) or in_flight(reg_rows)
-    errors = [f.name for f in files if f.state == UNREADABLE]
+    errors = [f"{f.name} ({f.error})" if f.error else f.name for f in files if f.state == UNREADABLE]
     if errors:
         reasons.append(f"could not read {len(errors)} file(s): " + ", ".join(errors[:5]))
     if read_error:

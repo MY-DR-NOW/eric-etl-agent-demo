@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -363,6 +364,24 @@ class SftpSnapshotTests(unittest.TestCase):
             by2 = {f.name: f for f in files2}
             self.assertEqual(by2["MDN__T__b.txt"].state, rc.NEW)
             self.assertEqual(by2["MDN__T__b.txt"].rows, 2)
+
+    def test_unreadable_file_reason_names_the_error_kind_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "MDN__T"
+            folder.mkdir()
+            a = folder / "MDN__T__a.txt"
+            a.write_text("ID\n1\n", encoding="utf-8")
+            os.utime(a, ((NOW - timedelta(days=2)).timestamp(),) * 2)
+            with mock.patch.object(rc, "count_file", side_effect=PermissionError("denied")):
+                files = rc.sftp_snapshot(root, _spec(), rc.CountCache(None), NOW, 10, set(), 120)
+            self.assertEqual(files[0].state, rc.UNREADABLE)
+            self.assertEqual(files[0].error, "PermissionError")
+            r = rc.judge(_spec(), files, {}, {}, [], 0)
+            self.assertEqual(r.status, rc.ERROR)
+            reason = " ".join(r.reasons)
+            self.assertIn("MDN__T__a.txt (PermissionError)", reason)
+            self.assertNotIn(d, reason)
 
 
 class TableListFileTests(unittest.TestCase):
