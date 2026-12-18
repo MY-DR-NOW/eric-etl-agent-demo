@@ -7,5 +7,6 @@
   "stop": "23:00",
   "retry_minutes": 20,
   "grace_minutes": 120,
-  "writing_minutes": 10
+  "writing_minutes": 10,
+  "write_history": false
 }
