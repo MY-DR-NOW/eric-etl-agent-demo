@@ -334,6 +334,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             pass
 
     ordered = [results[s.token] for s in rc.TABLES]
+    for r in ordered:
+        if r.status == rc.ERROR:
+            log(f"{r.token} not counted: {'; '.join(r.reasons)}")
     report = write_report(ordered, now, extra)
     log(f"report written: {report.name}")
     run_day = now.strftime("%Y-%m-%d")
