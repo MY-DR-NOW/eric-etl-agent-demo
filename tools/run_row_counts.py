@@ -7,6 +7,8 @@
 Settings: C:\\ERIC_config\\row_counts.json (outside the install; template in vm/row_counts.example.json).
 Connection: ERIC_READ_CONN, a machine setting holding the read-only login. Mail: watch/eric_mail.json (mode and SMTP block).
 Reports and the per-file count cache: sandbox/rowcounts/. Nothing here writes to the ETL, its registry or its tables.
+SQL history: when write_history is true, the run is also written to two monitoring tables in PROD (ERIC_ROW_COUNT_RUN and
+ERIC_ROW_COUNT_TABLE) with the machine setting ERIC_HISTORY_CONN. Nothing else is written. See tools/rowcount_history.py.
 
 Exit codes: 0 every table matches, or the check is switched off; 1 a table mismatches, errors or is still not final at the
 stop time (mail sent); 2 the check could not run (mail sent when it can). The launcher reports only 2 to Task Scheduler.
@@ -28,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from tools import rowcount_db as db  # noqa: E402
+from tools import rowcount_history as hist  # noqa: E402
 from watch import mailer  # noqa: E402
 from watch import rowcounts as rc  # noqa: E402
 
@@ -269,6 +272,35 @@ def check_connection(cfg: Optional[rc.Config], text: str) -> int:
     return 0 if ok else 2
 
 
+def write_history_sql(
+    started: datetime,
+    ended: datetime,
+    run_day: str,
+    results: Sequence[rc.TableResult],
+    cache: rc.CountCache,
+    exit_code: int,
+) -> str:
+    """Write the run to the SQL history (two monitoring tables). Returns the log line. A failure here never changes the
+    run, the mail or the exit code."""
+    text = os.environ.get("ERIC_HISTORY_CONN", "").strip()
+    if not text:
+        return "history not written: ERIC_HISTORY_CONN is not set on this machine"
+    try:
+        conn = db.connect(text)
+    except db.DbError as e:
+        return f"history not written: {e.kind}"
+    try:
+        written = hist.write_run(conn, started, ended, run_day, results, cache.counted, cache.hits, exit_code)
+    except db.DbError as e:
+        return f"history not written: {e.kind}"
+    finally:
+        try:
+            conn.close()
+        except Exception:  # noqa: BLE001 - closing after an error is harmless
+            pass
+    return f"history written: {written} table rows, run {hist.run_key(started)}"
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Daily row counts, counts only.")
     ap.add_argument("--config", type=Path, default=Path(os.environ.get("ERIC_ROWCOUNT_CONFIG", str(DEFAULT_CONFIG))))
@@ -349,7 +381,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     log(send(cfg.recipients, subject, body, now, a.dry_run))
     bad = [r for r in ordered if r.status != rc.OK]
     log(f"done: {len(ordered) - len(bad)} of {len(ordered)} tables match")
-    return 0 if not bad else 1
+    exit_code = 0 if not bad else 1
+    if cfg.write_history and not a.dry_run:
+        log(write_history_sql(now, datetime.now(), run_day, ordered, cache, exit_code))
+    return exit_code
 
 
 if __name__ == "__main__":

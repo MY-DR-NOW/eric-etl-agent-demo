@@ -135,6 +135,8 @@ class CountCache:
     def __init__(self, path: Optional[Path]) -> None:
         self.path = path
         self.items: Dict[str, Dict[str, object]] = {}
+        self.hits = 0  # files whose count came from the cache this run (for the run history)
+        self.counted = 0  # files counted from the share this run (for the run history)
         if path is not None and path.exists():
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
@@ -150,9 +152,11 @@ class CountCache:
         rows, header_ok = e.get("rows"), e.get("header_ok")
         if not isinstance(rows, int) or not isinstance(header_ok, bool):
             return None
+        self.hits += 1
         return Count(rows, header_ok)
 
     def put(self, path: Path, size: int, mtime: float, key: Sequence[str], c: Count) -> None:
+        self.counted += 1
         self.items[str(path)] = {
             "size": size,
             "mtime": mtime,
@@ -437,6 +441,7 @@ class Config:
     retry_minutes: int
     grace_minutes: int
     writing_minutes: int
+    write_history: bool = False  # the SQL history tables; off until the tables exist and the machine setting is set
 
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -465,9 +470,12 @@ def parse_config(raw: object) -> Config:
     writing = int(raw.get("writing_minutes", 10))
     if not (5 <= retry <= 60 and 30 <= grace <= 480 and 1 <= writing <= 120):
         raise ConfigError("retry_minutes 5-60, grace_minutes 30-480, writing_minutes 1-120")
+    write_history = raw.get("write_history", False)
+    if not isinstance(write_history, bool):
+        raise ConfigError("write_history must be true or false")
     if enabled and (not root or root.startswith(PLACEHOLDER)):
         raise ConfigError("sftp_root is not set on this machine")
-    return Config(enabled, root, tuple(recipients), start, stop, retry, grace, writing)
+    return Config(enabled, root, tuple(recipients), start, stop, retry, grace, writing, write_history)
 
 
 def at_time(day: datetime, hhmm: str) -> datetime:

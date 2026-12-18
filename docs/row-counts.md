@@ -1,6 +1,6 @@
 # Daily row counts (counts only)
 
-Every evening ERIC compares row counts for the 140 Epic tables in the list `watch/row_count_tables.json` (all tables in the pasted list of 12/16, except the five left out for now, see below) in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. No key or patient value is read into a report or mail.
+Every evening ERIC compares row counts for the 140 Epic tables in the list `watch/row_count_tables.json` (all tables in the pasted list of 12/16, except the five left out for now, see below) in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. The one write is the optional SQL history (see "SQL history"): two monitoring tables in PROD, written only when `write_history` is true. No key or patient value is read into a report or mail.
 
 ## What is compared, and why not SFTP rows = PROD rows
 
@@ -44,6 +44,24 @@ Nothing runs until `C:\ERIC_config\row_counts.json` has `"enabled": true`. Start
 
 The read-only connection is the machine setting `ERIC_READ_CONN` (the same one the registry-attempt read uses). Mail follows `watch\eric_mail.json`: in `file` mode the mail is written to `sandbox\mail` and not sent. It is sent only when that file says `send`.
 
+## SQL history (monitoring tables)
+
+Each run can be written to two monitoring tables in PROD, so the history can be queried with SQL:
+
+- `dbo.ERIC_ROW_COUNT_RUN`: one row per run (start, end, counts by result, files read vs cached, exit code).
+- `dbo.ERIC_ROW_COUNT_TABLE`: one row per table per run (the counts, the final flag, the result, and the reasons with file names and error kinds only).
+
+Who writes: the ETL login already on the VM, through the machine setting `ERIC_HISTORY_CONN`. This is an exception to "ERIC never writes to the ETL", approved by Amaan on 12/18. The code writes only these two tables (`tools/rowcount_history.py`), and a test checks that. No key or patient value is written.
+
+Setup, in order (none of it goes in the repo):
+
+1. Amaan runs `sql/create_eric_row_count_tables.sql` in DEV, then in PROD after an explicit yes.
+2. On the VM, set the machine setting `ERIC_HISTORY_CONN` to the ETL login's connection string. It is set on the machine only, never written in a file or in chat.
+3. Set `"write_history": true` in `C:\ERIC_config\row_counts.json`. A dry run never writes.
+4. The next morning, check one run: `SELECT TOP 5 * FROM dbo.ERIC_ROW_COUNT_RUN ORDER BY run_key DESC;`
+
+If a write fails, the run, the mail and the exit code are unchanged, and the log says `history not written: <kind>`. The local `sandbox\rowcounts\history.jsonl` stays the full record. This change does not backfill the earlier days.
+
 ## Failure handling
 
 - A run that cannot start (settings, database login, driver, folder) exits 2. The task restarts it up to 3 times, 15 minutes apart, and each attempt mails the reason.
@@ -57,6 +75,8 @@ The read-only connection is the machine setting `ERIC_READ_CONN` (the same one t
 - `watch/rowcounts.py`: the rules (counting, folds, verdicts, settings, mail text). No database, no mail.
 - `watch/row_count_tables.json`: the table list. `tables` has one line per table: `token` (the name in the SFTP file names), `prod_table` (the table in PROD) and `key` (optional fallback key columns; `[]` is normal). `excluded` lists the tables left out, with the date each was last loaded.
 - `tools/rowcount_db.py`: the read-only SQL (SELECT only, values as parameters; errors by kind only).
+- `tools/rowcount_history.py`: the SQL history writer (two monitoring tables only; see "SQL history").
+- `sql/create_eric_row_count_tables.sql`: creates those two tables. Run by Amaan in DEV, then PROD.
 - `tools/run_row_counts.py`: the runner (the window, the retries, the report, the mail, `--check-connection`, `--dry-run`).
 - `tools/run_row_counts.bat`: the launcher the task runs.
 - `vm/row_counts.example.json`: the settings template.
