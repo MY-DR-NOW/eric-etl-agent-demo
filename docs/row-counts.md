@@ -1,6 +1,6 @@
 # Daily row counts (counts only)
 
-Every evening ERIC compares row counts for the 142 Epic tables in the list (all tables in the pasted list of 12/16, except the five left out for now, see below) in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. No key or patient value is read into a report or mail.
+Every evening ERIC compares row counts for the 142 Epic tables in the list `watch/row_count_tables.json` (all tables in the pasted list of 12/16, except the five left out for now, see below) in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. No key or patient value is read into a report or mail.
 
 ## What is compared, and why not SFTP rows = PROD rows
 
@@ -14,7 +14,7 @@ The SFTP row count follows the ETL's rule: the first line is the header, blank r
 
 A distinct-key comparison (SFTP keys against PROD keys) needs key values read in memory. It is not in this check. It is the next step if counts are not enough.
 
-**Left out for now** (last loaded long ago, so they would not match): CLARITY_DEP_2 (last 2026-11-11), CLARITY_TDL_TRAN (2026-08-19), dbo.PLAN_GRP_BEN_PLAN (2026-06-09), HSP_ACCOUNT (2026-06-09), ZC_OTHER_COMMUNIC (2026-11-11). They are in `EXCLUDED` in `watch/rowcounts.py` and can be added back there.
+**Left out for now** (last loaded long ago, so they would not match): CLARITY_DEP_2 (last 2026-11-11), CLARITY_TDL_TRAN (2026-08-19), dbo.PLAN_GRP_BEN_PLAN (2026-06-09), HSP_ACCOUNT (2026-06-09), ZC_OTHER_COMMUNIC (2026-11-11). They are the `excluded` entries in `watch/row_count_tables.json`. To add one back, move it to `tables` there.
 
 **Header check.** The first line must name the key columns. The key for each table is its PROD primary key, read from the database catalog at every run (a read-only query on the key columns). If a table has no primary key, the key from the earlier recon is used where we have one; otherwise the header is not tested, and the mail says how many tables are in that position. The key source is kept per table in the report.
 
@@ -55,11 +55,19 @@ The read-only connection is the machine setting `ERIC_READ_CONN` (the same one t
 ## Files
 
 - `watch/rowcounts.py`: the rules (counting, folds, verdicts, settings, mail text). No database, no mail.
+- `watch/row_count_tables.json`: the table list. `tables` has one line per table: `token` (the name in the SFTP file names), `prod_table` (the table in PROD) and `key` (optional fallback key columns; `[]` is normal). `excluded` lists the tables left out, with the date each was last loaded.
 - `tools/rowcount_db.py`: the read-only SQL (SELECT only, values as parameters; errors by kind only).
 - `tools/run_row_counts.py`: the runner (the window, the retries, the report, the mail, `--check-connection`, `--dry-run`).
 - `tools/run_row_counts.bat`: the launcher the task runs.
 - `vm/row_counts.example.json`: the settings template.
 - `sandbox\rowcounts\`: reports (`report_<date>.json`), `last_run.json`, the per-file count cache.
+
+## Adding or changing a table
+
+1. Add one line to `tables` in `watch/row_count_tables.json` (`token` and `prod_table`; `key` as `[]` unless known). For a table that was excluded, move its line from `excluded` to `tables`.
+2. Open a PR, and check that `python -m unittest tests.test_rowcounts` passes.
+3. After the PR is merged, build a new package and install it on the VM as below. The VM only gets the table list with that install.
+4. The table is counted from the first 12:00 run after the install. Its first count reads all of its files, so that night can run longer.
 
 ## Install and trial (Amaan, on the VM)
 

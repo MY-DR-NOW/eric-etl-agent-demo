@@ -384,6 +384,48 @@ class SftpSnapshotTests(unittest.TestCase):
             self.assertNotIn(d, reason)
 
 
+class TableListFileTests(unittest.TestCase):
+    def test_the_shipped_file_holds_the_142_tables_and_is_valid(self):
+        self.assertEqual(rc.valid_tables(), [])
+        self.assertEqual(len(rc.TABLES), 142)
+        self.assertEqual(len(rc.EXCLUDED), 5)
+        self.assertNotIn("dbo.PLAN_GRP_BEN_PLAN", {s.token for s in rc.TABLES})
+
+    def _read(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "list.json"
+            p.write_text(text, encoding="utf-8")
+            return rc.read_table_list(p)
+
+    def test_an_entry_is_read_with_its_key_and_excluded_names_are_read(self):
+        text = json.dumps(
+            {
+                "tables": [{"token": "T", "prod_table": "P", "key": ["ID"]}],
+                "excluded": [{"name": "X", "last_loaded": "2026-01-01"}],
+            }
+        )
+        specs, excluded, problems = self._read(text)
+        self.assertEqual(problems, [])
+        self.assertEqual(specs, (rc.TableSpec("T", "P", ("ID",)),))
+        self.assertEqual(excluded, ("X",))
+
+    def test_a_missing_file_is_a_problem_not_an_empty_run(self):
+        with tempfile.TemporaryDirectory() as d:
+            specs, excluded, problems = rc.read_table_list(Path(d) / "missing.json")
+        self.assertEqual((specs, excluded), ((), ()))
+        self.assertEqual(len(problems), 1)
+
+    def test_a_broken_file_is_a_problem(self):
+        specs, _, problems = self._read("{")
+        self.assertEqual(specs, ())
+        self.assertEqual(len(problems), 1)
+
+    def test_an_entry_without_prod_table_is_a_problem(self):
+        specs, _, problems = self._read(json.dumps({"tables": [{"token": "T"}]}))
+        self.assertEqual(specs, ())
+        self.assertIn("could not be read", problems[0])
+
+
 class WeeklyAndKeyNotesTests(unittest.TestCase):
     def test_week_lists_missing_days_and_counts_each_day_once(self):
         hist = [
