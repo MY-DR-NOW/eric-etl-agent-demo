@@ -66,7 +66,6 @@
     {"token": "CLARITY_LOC", "prod_table": "MDN_CLARITY_LOC", "key": ["LOC_ID"]},
     {"token": "CLARITY_SER", "prod_table": "MDN_CLARITY_SER", "key": ["PROV_ID"]},
     {"token": "F_SCHED_APPT", "prod_table": "MDN_F_SCHED_APPT", "key": []},
-    {"token": "HSP_ACCOUNT", "prod_table": "MDN_HSP_ACCOUNT", "key": []},
     {"token": "ORDER_PROC", "prod_table": "MDN_ORDER_PROC", "key": ["ORDER_PROC_ID"]},
     {"token": "PATIENT", "prod_table": "MDN_PATIENT", "key": ["PAT_ID"]},
     {"token": "PAT_ENC", "prod_table": "MDN_PAT_ENC", "key": ["PAT_ENC_CSN_ID"]},
@@ -83,7 +82,6 @@
     {"token": "PAT_CVG_FILE_ORDER", "prod_table": "PAT_CVG_FILE_ORDER", "key": []},
     {"token": "PAT_ENC_DX", "prod_table": "PAT_ENC_DX", "key": ["PAT_ENC_CSN_ID", "LINE"]},
     {"token": "PAT_INIT_CANC", "prod_table": "PAT_INIT_CANC", "key": []},
-    {"token": "PLAN_GRP_BEN_PLAN", "prod_table": "PLAN_GRP_BEN_PLAN", "key": []},
     {"token": "PLAN_GRP_OT", "prod_table": "PLAN_GRP_OT", "key": []},
     {"token": "PRE_AR_CHG", "prod_table": "PRE_AR_CHG", "key": ["TAR_ID", "CHARGE_LINE"]},
     {"token": "PRE_AR_CHG_2", "prod_table": "PRE_AR_CHG_2", "key": ["TAR_ID", "CHARGE_LINE"]},
@@ -147,7 +145,7 @@
   "excluded": [
     {"name": "CLARITY_DEP_2", "last_loaded": "2026-11-11"},
     {"name": "CLARITY_TDL_TRAN", "last_loaded": "2026-08-19"},
-    {"name": "dbo.PLAN_GRP_BEN_PLAN", "last_loaded": "2026-06-09"},
+    {"name": "PLAN_GRP_BEN_PLAN", "last_loaded": "2026-06-09"},
     {"name": "HSP_ACCOUNT", "last_loaded": "2026-06-09"},
     {"name": "ZC_OTHER_COMMUNIC", "last_loaded": "2026-11-11"}
   ]
