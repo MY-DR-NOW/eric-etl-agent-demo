@@ -1,6 +1,6 @@
 # Daily row counts (counts only)
 
-Every evening ERIC compares row counts for the 142 Epic tables in the list `watch/row_count_tables.json` (all tables in the pasted list of 12/16, except the five left out for now, see below) in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. No key or patient value is read into a report or mail.
+Every evening ERIC compares row counts for the 140 Epic tables in the list `watch/row_count_tables.json` (all tables in the pasted list of 12/16, except the five left out for now, see below) in four places: the SFTP files, the ETL file registry, the ETL audit log and the PROD table. It mails Vaibhavi and Amaan the result. It reads counts only and changes nothing in the ETL, the registry, the audit log or PROD. No key or patient value is read into a report or mail.
 
 ## What is compared, and why not SFTP rows = PROD rows
 
@@ -14,7 +14,7 @@ The SFTP row count follows the ETL's rule: the first line is the header, blank r
 
 A distinct-key comparison (SFTP keys against PROD keys) needs key values read in memory. It is not in this check. It is the next step if counts are not enough.
 
-**Left out for now** (last loaded long ago, so they would not match): CLARITY_DEP_2 (last 2026-11-11), CLARITY_TDL_TRAN (2026-08-19), dbo.PLAN_GRP_BEN_PLAN (2026-06-09), HSP_ACCOUNT (2026-06-09), ZC_OTHER_COMMUNIC (2026-11-11). They are the `excluded` entries in `watch/row_count_tables.json`. To add one back, move it to `tables` there.
+**Left out for now** (last loaded long ago, so they would not match): CLARITY_DEP_2 (last 2026-11-11), CLARITY_TDL_TRAN (2026-08-19), PLAN_GRP_BEN_PLAN (2026-06-09), HSP_ACCOUNT (2026-06-09), ZC_OTHER_COMMUNIC (2026-11-11). They are the `excluded` entries in `watch/row_count_tables.json` and are not in its `tables`. To add one back, move it from `excluded` to `tables` there.
 
 **Header check.** The first line must name the key columns. The key for each table is its PROD primary key, read from the database catalog at every run (a read-only query on the key columns). If a table has no primary key, the key from the earlier recon is used where we have one; otherwise the header is not tested, and the mail says how many tables are in that position. The key source is kept per table in the report.
 
@@ -30,7 +30,7 @@ A distinct-key comparison (SFTP keys against PROD keys) needs key values read in
 
 ## First day, then daily and weekly
 
-- **First day.** Run one complete pass (every one of the 142 tables final, not "not reached"). That day's mail is the baseline: it lists every alert the check found on that day, and each one is read and dealt with before the next night.
+- **First day.** Run one complete pass (every one of the 140 tables final, not "not reached"). That day's mail is the baseline: it lists every alert the check found on that day, and each one is read and dealt with before the next night.
 - **Every run** appends one line per table to `sandbox\rowcounts\history.jsonl` (counts and results only; a dry run writes nothing there).
 - **Friday** the mail adds a week summary: how many days ran and which days are missing, the tables that did not match on any day that week, and the tables still not final on the last run. That is how a missed night or a repeated mismatch shows up.
 - **No file is deleted, renamed or moved.** The share is only read. `SafetyTests` checks the modules for any delete, rename or move, and for any write to the share.

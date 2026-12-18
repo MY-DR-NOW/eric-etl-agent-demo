@@ -283,11 +283,12 @@ class ConfigTests(unittest.TestCase):
 class NamesAndTextTests(unittest.TestCase):
     def test_table_list_is_safe_and_complete(self):
         self.assertEqual(rc.valid_tables(), [])
-        self.assertEqual(len(rc.TABLES), 142)
+        self.assertEqual(len(rc.TABLES), 140)
         tokens = {s.token for s in rc.TABLES}
         prods = {s.prod_table for s in rc.TABLES}
         for stale in rc.EXCLUDED:
             self.assertNotIn(stale, prods)
+            self.assertNotIn(stale, tokens)
         self.assertEqual(len(rc.EXCLUDED), 5)
         self.assertIn("MDN_CLARITY_EMP", prods)
         self.assertIn("F_SCHED_APPT", tokens)
@@ -385,11 +386,11 @@ class SftpSnapshotTests(unittest.TestCase):
 
 
 class TableListFileTests(unittest.TestCase):
-    def test_the_shipped_file_holds_the_142_tables_and_is_valid(self):
+    def test_the_shipped_file_holds_the_140_tables_and_is_valid(self):
         self.assertEqual(rc.valid_tables(), [])
-        self.assertEqual(len(rc.TABLES), 142)
+        self.assertEqual(len(rc.TABLES), 140)
         self.assertEqual(len(rc.EXCLUDED), 5)
-        self.assertNotIn("dbo.PLAN_GRP_BEN_PLAN", {s.token for s in rc.TABLES})
+        self.assertFalse(set(rc.EXCLUDED) & {s.token for s in rc.TABLES})
 
     def _read(self, text):
         with tempfile.TemporaryDirectory() as d:
