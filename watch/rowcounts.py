@@ -339,6 +339,34 @@ def _fmt(n: Optional[int]) -> str:
     return "n/a" if n is None else f"{n:,}"
 
 
+DATE_RE = re.compile(r"(\d{4})_(\d{2})_(\d{2})")  # the ETL's _DATE_PATTERN (etl_pipeline_v2.py line 1362)
+
+
+def file_date(name: str) -> Optional[date]:
+    """The ETL's extract_file_date: the first yyyy_mm_dd in the file name, or None."""
+    m = DATE_RE.search(name)
+    if not m:
+        return None
+    try:
+        return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return None
+
+
+def _watermark(reg_rows: Iterable[LoadRow]) -> Optional[date]:
+    """The ETL's table watermark: the latest file date with a SUCCESS row (etl_pipeline_v2.py lines 899 to 913)."""
+    dates = [d for d in (file_date(r.file_name) for r in reg_rows if r.status == SUCCESS) if d is not None]
+    return max(dates) if dates else None
+
+
+def _skipped_by_etl(name: str, reg: Dict[str, FileLoad], min_date: Optional[date]) -> bool:
+    """True for a file with no registry row and a date before MIN_DATE. The ETL drops such a file at discovery and never
+    registers it (filter_candidate_files, etl_pipeline_v2.py line 904). Keep in step with that function: the ETL code is
+    being changed in a parallel session."""
+    d = file_date(name)
+    return name not in reg and min_date is not None and d is not None and d < min_date
+
+
 def judge(
     spec: TableSpec,
     files: List[SftpFile],
@@ -347,11 +375,13 @@ def judge(
     reg_rows: List[LoadRow],
     prod_rows: Optional[int],
     read_error: Optional[str] = None,
+    min_date: Optional[date] = None,
 ) -> TableResult:
     """Compare one table's links. A table that is still loading or whose files are still arriving is NOT FINAL: it is
     not compared yet, so no mismatch is reported for it."""
     reasons: List[str] = []
-    counted = [f for f in files if f.state == COUNTED]
+    watermark = _watermark(reg_rows)
+    counted = [f for f in files if f.state == COUNTED and not _skipped_by_etl(f.name, reg, min_date)]
     waiting = any(f.state in (WRITING, NEW) for f in files) or in_flight(reg_rows)
     errors = [f"{f.name} ({f.error})" if f.error else f.name for f in files if f.state == UNREADABLE]
     if errors:
@@ -364,11 +394,28 @@ def judge(
         if not f.header_ok:
             reasons.append(f"first line of {f.name} has no key columns")
         r = reg.get(f.name)
+        fd = file_date(f.name)
+        before_watermark = watermark is not None and fd is not None and fd < watermark
         if r is None:
-            reasons.append(f"not loaded: {f.name} has no registry row")
+            a = aud.get(f.name)
+            if a is not None and a.status == SUCCESS:
+                reasons.append(f"audit has a SUCCESS row but the registry has no row for {f.name}")
+            elif before_watermark:
+                reasons.append(
+                    f"not registered: {f.name} is dated before the table's latest SUCCESS ({watermark}), "
+                    "so the ETL will not load it now"
+                )
+            else:
+                reasons.append(f"not loaded: {f.name} has no registry row")
             continue
         if r.status != SUCCESS:
-            reasons.append(f"not loaded: {f.name} registry status {r.status}")
+            if before_watermark:
+                reasons.append(
+                    f"not loaded: {f.name} registry status {r.status}; dated before the table's latest SUCCESS "
+                    f"({watermark}), so the ETL will not retry it"
+                )
+            else:
+                reasons.append(f"not loaded: {f.name} registry status {r.status}")
             continue
         if r.source_rows is None:
             reasons.append(f"no source count in registry for {f.name}")

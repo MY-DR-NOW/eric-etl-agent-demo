@@ -10,7 +10,7 @@ returned.
 from __future__ import annotations
 
 import importlib
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, List, Optional, Set, Tuple
 
 from watch.rowcounts import NAME_RE, LoadRow, like_pattern
@@ -122,6 +122,21 @@ def primary_key(conn: Any, prod_table: str) -> Tuple[str, ...]:
     if not NAME_RE.match(prod_table):
         raise ValueError("table name has characters that are not allowed")
     return tuple(str(r[0]).strip() for r in _rows(conn, PRIMARY_KEY_SQL, (prod_table,)) if r[0] is not None)
+
+
+MIN_DATE_SQL = "SELECT config_value FROM dbo.ETL_CONFIG WHERE config_key = 'MIN_DATE'"
+
+
+def min_date(conn: Any) -> Optional[date]:
+    """The ETL's MIN_DATE from ETL_CONFIG. None when the key is missing or not a yyyy-mm-dd date; the caller then skips
+    nothing. Read only."""
+    rows = _rows(conn, MIN_DATE_SQL)
+    if not rows or rows[0][0] is None:
+        return None
+    try:
+        return datetime.strptime(str(rows[0][0]).strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return None
 
 
 def snapshot(rows: List[LoadRow]) -> Tuple[Tuple[int, str, Optional[int], Optional[int]], ...]:

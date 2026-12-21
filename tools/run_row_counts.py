@@ -83,7 +83,14 @@ def check_table(
     reg_rows = list(reg_after)
     if moved:  # a load changed the registry while it was read: wait for the next pass
         reg_rows.append(rc.LoadRow(0, spec.token, "MOVING", None, None, now))
-    return replace(rc.judge(spec, files, rc.fold(reg_after), rc.fold(aud_rows), reg_rows, prod), key_source=key_source)
+    try:
+        min_d = db.min_date(conn)
+    except db.DbError:
+        min_d = None  # not read: nothing is skipped, so a file before MIN_DATE is flagged rather than hidden
+    return replace(
+        rc.judge(spec, files, rc.fold(reg_after), rc.fold(aud_rows), reg_rows, prod, min_date=min_d),
+        key_source=key_source,
+    )
 
 
 def _not_reached(spec: rc.TableSpec, why: str) -> rc.TableResult:

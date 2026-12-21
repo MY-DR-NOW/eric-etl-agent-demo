@@ -8,7 +8,7 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -251,6 +251,67 @@ class JudgeTests(unittest.TestCase):
         r = rc.judge(_spec(), [], {}, {}, [load("x", "FAILED", None, None, ts(1), 1)], 0)
         self.assertEqual(r.status, rc.MISMATCH)
         self.assertTrue(any("no successful load" in x for x in r.reasons))
+
+    def test_file_before_min_date_with_no_registry_row_is_skipped_like_the_etl(self):
+        # The ETL drops a file dated before MIN_DATE at discovery; it is not counted and not flagged.
+        files = [_sftp("MDN__T__2025_10_01.txt", 5), _sftp("MDN__T__2026_12_01.txt", 3)]
+        reg = {"MDN__T__2026_12_01.txt": _reg("MDN__T__2026_12_01.txt")}
+        aud = {"MDN__T__2026_12_01.txt": _reg("MDN__T__2026_12_01.txt")}
+        rows = [load("MDN__T__2026_12_01.txt", "SUCCESS", 3, 3, ts(1), 1)]
+        r = rc.judge(_spec(), files, reg, aud, rows, 3, min_date=date(2025, 11, 7))
+        self.assertEqual((r.status, r.reasons, r.sftp_files, r.sftp_rows), (rc.OK, (), 1, 3))
+
+    def test_file_before_min_date_is_flagged_when_min_date_is_unknown(self):
+        files = [_sftp("MDN__T__2025_10_01.txt", 5)]
+        r = rc.judge(_spec(), files, {}, {}, [], 0, min_date=None)
+        self.assertEqual(r.status, rc.MISMATCH)
+        self.assertTrue(any("2025_10_01.txt has no registry row" in x for x in r.reasons))
+
+    def test_unregistered_file_below_the_watermark_says_the_etl_will_not_load_it(self):
+        files = [_sftp("MDN__T__2026_07_23.txt", 2), _sftp("MDN__T__2026_07_31.txt", 3)]
+        reg = {"MDN__T__2026_07_31.txt": _reg("MDN__T__2026_07_31.txt")}
+        aud = {"MDN__T__2026_07_31.txt": _reg("MDN__T__2026_07_31.txt")}
+        rows = [load("MDN__T__2026_07_31.txt", "SUCCESS", 3, 3, ts(1), 1)]
+        r = rc.judge(_spec(), files, reg, aud, rows, 3, min_date=date(2025, 11, 7))
+        self.assertEqual(r.status, rc.MISMATCH)
+        self.assertTrue(any("2026_07_23.txt is dated before" in x and "will not load it now" in x for x in r.reasons))
+
+    def test_failed_file_below_the_watermark_says_the_etl_will_not_retry_it(self):
+        files = [_sftp("MDN__T__2026_11_15.txt", 4), _sftp("MDN__T__2026_11_16.txt", 3)]
+        reg = {
+            "MDN__T__2026_11_15.txt": _reg("MDN__T__2026_11_15.txt", status="FAILED", src=None, final=None),
+            "MDN__T__2026_11_16.txt": _reg("MDN__T__2026_11_16.txt"),
+        }
+        aud = {"MDN__T__2026_11_16.txt": _reg("MDN__T__2026_11_16.txt")}
+        rows = [
+            load("MDN__T__2026_11_15.txt", "FAILED", None, None, ts(1), 1),
+            load("MDN__T__2026_11_16.txt", "SUCCESS", 3, 3, ts(2), 2),
+        ]
+        r = rc.judge(_spec(), files, reg, aud, rows, 3)
+        self.assertTrue(
+            any("2026_11_15.txt registry status FAILED" in x and "will not retry it" in x for x in r.reasons)
+        )
+
+    def test_audit_success_without_registry_row_is_named_as_that(self):
+        files = [_sftp("MDN__T__2026_07_23.txt", 2), _sftp("MDN__T__2026_12_01.txt", 3)]
+        reg = {"MDN__T__2026_12_01.txt": _reg("MDN__T__2026_12_01.txt")}
+        aud = {
+            "MDN__T__2026_07_23.txt": _reg("MDN__T__2026_07_23.txt", src=2),
+            "MDN__T__2026_12_01.txt": _reg("MDN__T__2026_12_01.txt"),
+        }
+        rows = [load("MDN__T__2026_12_01.txt", "SUCCESS", 3, 3, ts(1), 1)]
+        r = rc.judge(_spec(), files, reg, aud, rows, 3)
+        self.assertTrue(any("audit has a SUCCESS row but the registry has no row for" in x for x in r.reasons))
+
+
+class FileDateTests(unittest.TestCase):
+    def test_date_is_the_first_yyyy_mm_dd_in_the_name_like_the_etl(self):
+        self.assertEqual(rc.file_date("MDN__AVAILABILITY__2026_11_15_05_50_46.txt"), date(2026, 11, 15))
+        self.assertEqual(rc.file_date("MDN_FULL__T__2026_05_21_15_59_41_part04.txt"), date(2026, 5, 21))
+
+    def test_no_date_or_impossible_date_is_none(self):
+        self.assertIsNone(rc.file_date("MDN__T__a.txt"))
+        self.assertIsNone(rc.file_date("MDN__T__2026_13_40.txt"))
 
 
 class ConfigTests(unittest.TestCase):
