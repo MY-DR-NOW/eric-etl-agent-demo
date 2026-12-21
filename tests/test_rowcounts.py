@@ -3,6 +3,7 @@
 Pure logic: no database, no mail, no real share. Files are built in a temporary folder.
 """
 
+import csv
 import json
 import os
 import sys
@@ -394,6 +395,17 @@ class CountFileTests(unittest.TestCase):
             p.write_bytes(b'ID\tNAME\n1\ta\n2\t"b\nc"\n\n3\td\n')
             c = rc.count_file(p, KEY)
             self.assertEqual(c.rows, 3)
+            self.assertTrue(c.header_ok)
+
+    def test_field_longer_than_csv_default_is_counted(self):
+        # The ETL reads such fields (its csv limit is raised). Reset csv to its default first, so this test fails
+        # if the counter does not raise the limit itself.
+        csv.field_size_limit(131072)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "MDN__T__x.txt"
+            p.write_bytes(b"ID\tNOTE\n1\t" + b"x" * 200_000 + b"\n2\tshort\n")
+            c = rc.count_file(p, KEY)
+            self.assertEqual(c.rows, 2)
             self.assertTrue(c.header_ok)
 
 
