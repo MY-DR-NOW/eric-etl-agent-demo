@@ -31,6 +31,9 @@ PART_RE = re.compile(r"^(.*)_part\d+(\.[^.]+)$")
 FILE_ENCODING = (
     "latin-1"  # the ETL's FILE_ENCODING default; latin-1 never fails to decode, and counts need no more than that
 )
+# The ETL raises csv's field limit at import (etl_pipeline_v2.py line 294). Without the same limit, a note or RTF
+# field longer than csv's default (131,072 characters) stops the count with csv.Error.
+CSV_FIELD_LIMIT = 2147483647
 
 # result states
 OK = "OK"
@@ -116,6 +119,7 @@ def count_lines(lines: Iterable[str], key: Sequence[str]) -> Count:
         k in header for k in key
     )  # no key known for the table: nothing to check the header against
     if tab:
+        csv.field_size_limit(CSV_FIELD_LIMIT)
         reader = csv.reader((ln.replace("\x00", "") for ln in itertools.chain([first], it)), delimiter="\t")
         next(reader, None)  # the header
         rows = sum(1 for row in reader if row and any(c.strip() for c in row))
