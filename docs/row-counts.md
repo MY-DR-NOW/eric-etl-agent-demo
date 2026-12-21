@@ -26,6 +26,8 @@ A distinct-key comparison (SFTP keys against PROD keys) needs key values read in
 - A table is **not final** (not compared yet, no alert for it) while a load is running or pending for it, a file is still being written, or a file arrived in the last 2 hours and is not in the registry yet. It is checked again at the next pass.
 - A table is **a mismatch** when a file has no registry row, a FAILED or other non-success status, a different count, a missing audit row, a header without the key columns, a file in the registry but not on SFTP, or a registry/audit/PROD difference.
 - The registry is read twice per table. If it changed in between, the table is not final.
+- **ETL skip rules** (same as `filter_candidate_files` in `etl_pipeline_v2.py`, lines 899 to 913): a file with no registry row and a date before `MIN_DATE` (ETL_CONFIG) is not counted and not flagged, because the ETL never registers it. If `MIN_DATE` cannot be read, nothing is skipped. A file with no registry row that is dated before the table's latest SUCCESS is still flagged, with the reason "the ETL will not load it now". A FAILED file dated before that SUCCESS is flagged with "the ETL will not retry it". The ETL code is changing in a parallel session, so keep these rules in step with it.
+- A file with a SUCCESS audit row but no registry row is named as that, not as "not loaded".
 - A mail goes out every run: one line per table with the counts, the reasons for any mismatch, and what is still not final. The subject says ALERT when anything is off.
 
 ## First day, then daily and weekly

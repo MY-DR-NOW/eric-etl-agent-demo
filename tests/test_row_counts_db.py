@@ -11,7 +11,7 @@ import sys
 import tempfile
 import types
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -452,3 +452,39 @@ class LauncherAndInstallerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _OneQueryCursor:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def execute(self, sql, params=()):
+        self.sql = sql
+
+    def fetchall(self):
+        return self._rows
+
+    def close(self):
+        pass
+
+
+class _OneQueryConn:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def cursor(self):
+        return _OneQueryCursor(self._rows)
+
+
+class MinDateTests(unittest.TestCase):
+    def test_min_date_parses_the_etl_config_value(self):
+        self.assertEqual(db.min_date(_OneQueryConn([("2025-11-07",)])), date(2025, 11, 7))
+
+    def test_missing_or_bad_value_means_nothing_is_skipped(self):
+        self.assertIsNone(db.min_date(_OneQueryConn([])))
+        self.assertIsNone(db.min_date(_OneQueryConn([("soon",)])))
+
+    def test_min_date_query_is_select_only_on_etl_config(self):
+        self.assertTrue(db.MIN_DATE_SQL.lstrip().upper().startswith("SELECT"))
+        self.assertIsNone(FORBIDDEN.search(db.MIN_DATE_SQL))
+        self.assertIn("dbo.ETL_CONFIG", db.MIN_DATE_SQL)
